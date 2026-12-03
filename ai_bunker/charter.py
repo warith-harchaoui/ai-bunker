@@ -286,10 +286,13 @@ def load_charter(
             served = _for_locale(path, locale)
             if served == path and locale != DEFAULT_LOCALE:
                 untranslated.append(str(rel))
-            size = served.stat().st_size
+            # Characters, as the budget is stated, not `st_size`: that is bytes,
+            # and a French page counts every accent twice in UTF-8, so it was
+            # reported as over the line well before an agent had more to read.
+            size = len(served.read_text(encoding="utf-8"))
             if size > MAX_PAGE_CHARS:
                 warnings.append(
-                    f"{served.relative_to(packs_root)} is {osh.format_size(size)}, over the "
+                    f"{served.relative_to(packs_root)} is {size:,} characters, over the "
                     f"{MAX_PAGE_CHARS:,}-character page budget. An agent reads it in "
                     "slices of eighty lines; past this it will read the beginning and "
                     "guess the rest. Split it."

@@ -663,3 +663,54 @@ def test_the_shipped_charter_is_translated_end_to_end():
     assert all(p.translated for p in french.pages)
     assert french.operating_rules.startswith("# Comment travailler ici")
     assert "## Standards de la maison" in build_index(french)
+
+
+# ---------------------------------------------------------------------------
+# The two budgets at their exact line, and the example the index gives.
+# ---------------------------------------------------------------------------
+
+
+def test_the_page_budget_counts_characters_not_bytes(tmp_path):
+    """`MAX_PAGE_CHARS` says characters; the check read `st_size`, which is bytes.
+
+    Every fixture wrote `x`, one byte per character, so the two never
+    disagreed. A page in French does: `é` is two bytes in UTF-8, so a page at
+    exactly the budget was reported at twice it. The same fixture pins the
+    line itself -- at the budget is within it, one past is over -- which the
+    comparison sweep found could move by one with nothing turning red.
+    """
+    at = _charter(tmp_path / "at", {"default": {"page.md": "é" * MAX_PAGE_CHARS}})
+    assert at.pages[0].chars == MAX_PAGE_CHARS
+    assert not any("page budget" in w for w in at.warnings), at.warnings
+
+    over = _charter(tmp_path / "over", {"default": {"page.md": "é" * (MAX_PAGE_CHARS + 1)}})
+    assert any(f"{MAX_PAGE_CHARS + 1:,} characters" in w for w in over.warnings), over.warnings
+
+
+def test_an_index_exactly_at_its_cap_keeps_every_name(tmp_path):
+    """`MAX_INDEX_CHARS` is a ceiling the listing may touch.
+
+    Built to land on the cap to the character: ten page names in one pack,
+    `- big: ` plus the names joined by `, `. At the cap nothing collapses; one
+    character more and the pack is reduced to its count.
+    """
+    names = [f"{i}{'n' * 114}.md" for i in range(9)]  # 9 x 118 characters
+    listed = len("- big: ") + sum(map(len, names)) + len(", ") * 9
+
+    def build(where, extra):
+        last = "z" * (MAX_INDEX_CHARS - listed - len(".md") + extra) + ".md"
+        return build_index(_charter(where, {"big": {n: "x" for n in [*names, last]}}))
+
+    assert "big (10 pages)" not in build(tmp_path / "at", 0), "collapsed at the cap"
+    assert "big (10 pages)" in build(tmp_path / "over", 1), "one past the cap stayed whole"
+
+
+def test_the_index_example_prefers_a_python_page(tmp_path):
+    """The worked example names a Python page when the charter has one, even
+    when another pack sorts first -- the example an agent is most likely to
+    need. Nothing held the preference: inverted, it named the first page of
+    any other pack and every test stayed green."""
+    charter = _charter(tmp_path, {"aaa": {"first.md": "x"}, "python": {"10_style.md": "x"}})
+    index = build_index(charter)
+    assert "python/10_style.md" in index, index
+    assert "aaa/first.md" not in index, index
