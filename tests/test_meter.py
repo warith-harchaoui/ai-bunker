@@ -204,3 +204,74 @@ def test_the_setting_is_read_from_the_budget_section(tmp_path):
     settings = load_settings(path)
     assert settings.budget_meter is True
     assert settings.config_strays == ()
+
+
+# ---------------------------------------------------------------------------
+# Through the gateway, end to end: the setting reaches the forwarded request,
+# and so does its neighbour, the per-upstream switch for the operating rules.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def gateway(upstream):
+    """A gateway in front of the recording stub from `test_gateway.py`."""
+    from fastapi.testclient import TestClient
+
+    from ai_bunker.gateway import create_app
+    from tests.test_gateway import _settings
+
+    def make(**over):
+        return TestClient(create_app(_settings(**over)))
+
+    return make
+
+
+@pytest.fixture
+def upstream(monkeypatch):
+    from tests.test_gateway import upstream as recording
+
+    return recording.__wrapped__(monkeypatch)
+
+
+AUTH = {"Authorization": "Bearer test-key"}
+HELLO = {"model": "devstral", "messages": [{"role": "user", "content": "hello"}]}
+
+
+def test_the_gateway_meters_only_when_the_budget_section_says_so(gateway, upstream):
+    gateway().post("/v1/chat/completions", json=HELLO, headers=AUTH)
+    assert "[ai-bunker] turn" not in upstream.last["messages"][-1]["content"]
+
+    gateway(budget_meter=True).post("/v1/chat/completions", json=HELLO, headers=AUTH)
+    assert upstream.last["messages"][-1]["content"].startswith("hello\n\n[ai-bunker] turn 1 |")
+
+
+def test_an_upstream_can_be_served_without_the_operating_rules(gateway, upstream):
+    """`operating_rules: false` removes the prescribed way of working and
+    nothing else: the index of the team's standards still arrives, because it
+    is a pointer to pages rather than a workflow."""
+    from ai_bunker.config import Upstream
+
+    with_rules = "Operating rules"
+    gateway().post("/v1/chat/completions", json=HELLO, headers=AUTH)
+    default = "\n".join(m["content"] for m in upstream.last["messages"] if m["role"] == "system")
+    assert with_rules in default
+
+    bare = {"local": Upstream(name="local", base_url="http://up.test/v1", operating_rules=False)}
+    gateway(upstreams=bare).post("/v1/chat/completions", json=HELLO, headers=AUTH)
+    sent = "\n".join(m["content"] for m in upstream.last["messages"] if m["role"] == "system")
+    assert with_rules not in sent
+    assert "House standards (the charter)" in sent, "the index is not a prescription"
+
+
+def test_the_switch_is_read_from_the_upstream_and_documented(tmp_path):
+    from ai_bunker.config import load_settings
+
+    path = tmp_path / "gateway.yaml"
+    path.write_text(
+        "upstreams:\n  frontier:\n    base_url: https://api.example.com/v1\n"
+        "    remote: true\n    operating_rules: false\n",
+        encoding="utf-8",
+    )
+    settings = load_settings(path)
+    assert settings.upstreams["frontier"].operating_rules is False
+    assert settings.config_strays == ()

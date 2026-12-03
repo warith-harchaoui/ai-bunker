@@ -5,6 +5,17 @@ Standardization's year-month-day order.
 
 ## [Unreleased]
 
+### The operating rules, switchable per upstream
+
+`operating_rules: false` on an upstream sends its requests without the
+charter's prescribed way of working (`charter/AGENTS.md`). The index of team
+standards stays, and so does every enforced rule: screening, refusals and the
+budget never went through the prompt. On by default. *Freehand* (arXiv
+2612.02442, figure 5) measured presets of this kind helping lower-tier models
+by 5.1 to 6.7 points and costing frontier ones 2.5 to 7.6, and a frontier
+route is where turning them off is worth weighing. Which side a model is on is
+the operator's call; nothing here infers a tier.
+
 ### A meter the model reads, and it is off until you set it
 
 `budget.meter: true` ends every forwarded request on one line: the turn, the

@@ -422,7 +422,10 @@ both surprising and useless.
 **2 — Inject the charter.** As the first system block, in a stable position,
 because a serving engine's prefix cache only helps while the head of the
 prompt is byte-identical between requests. Idempotent, so a replayed
-conversation does not accumulate copies.
+conversation does not accumulate copies. An upstream set to
+`operating_rules: false` gets the index without the prescribed way of working,
+for a frontier model where [`LANDSCAPE.md`](LANDSCAPE.md) explains why that
+preset costs more than it saves.
 
 **3 — Measure and enforce the budget.** Counted with the engine's own
 tokenizer. A session with no room to work is refused **here**, with the
@@ -1034,7 +1037,7 @@ Nothing above is a claim about shipped code unless this table says so.
 | `ai_bunker/sizing.py` + `report.py` — roofline model, catalogue, CLI | ✅ |
 | `docs/SIZING.md` — the buying decision, costed | ✅ |
 | `ai_bunker/budget.py` — server-side token accounting, itemised and gated | ✅ |
-| 1279 tests, `ruff` clean | ✅ |
+| 1282 tests, `ruff` clean | ✅ |
 | `scripts/lint_acronyms.py` — every abbreviation spelled out before use | ✅ |
 | `ai_bunker/budget.py` — server-side token accounting | ✅ |
 | `ai_bunker/charter.py` — index, pages on demand, fingerprint | ✅ |

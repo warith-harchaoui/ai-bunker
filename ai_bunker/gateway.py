@@ -51,6 +51,7 @@ Warith Harchaoui
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import threading
 import time
@@ -1128,13 +1129,16 @@ def _prepare(
     """Run the inbound pipeline for one request."""
     s = state.settings
     counter = state.counter_for(upstream.name, str(body.get("model") or ""))
+    charter = state.charter
+    if not getattr(upstream, "operating_rules", True):
+        charter = dataclasses.replace(charter, operating_rules="")
     return apply_inbound(
         body,
         locale=locale,
         pins=state.pins,
         session=session,
         approved_tools=state.approved_tools,
-        charter=state.charter,
+        charter=charter,
         rules=state.rules,
         counter=counter,
         served_context=upstream.served_context,

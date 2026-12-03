@@ -47,6 +47,13 @@ upstreams:
     # best-engine-ai-helper and prints the answer with the `vllm serve` line
     # that implements it. Copy it from there rather than choosing here.
     model: mistralai/Devstral-Small-2507
+    # Whether requests here carry the charter's operating rules, the prescribed
+    # way of working in charter/AGENTS.md. Enforcement and the index of team
+    # standards stay either way. Keep them for a model served on this machine:
+    # Freehand (arXiv 2612.02442) measured presets like these helping
+    # lower-tier models and costing frontier ones, so a frontier route below
+    # is where `false` is worth weighing.
+    operating_rules: true
 
   # A workstation deployment can point `local` at best-engine-ai-helper
   # instead of at vLLM. That package serves an OpenAI-compatible `/v1` whose
@@ -82,6 +89,7 @@ upstreams:
   #   api_key: ${PREMIUM_API_KEY}
   #   served_context: 200000
   #   remote: true
+  #   operating_rules: false
 
 default_upstream: local
 

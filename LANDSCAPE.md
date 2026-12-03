@@ -200,9 +200,11 @@ believes.
   points; on three frontier models it loses by 2.5 to 7.6. Their word for the two
   sides is *crutch* and *cage*. A model served on a machine its operator owns sits on
   the crutch side, which is the case this project was built for. A frontier model
-  reached through an upstream marked `remote: true` sits on the other, and it still
-  receives the whole charter on every request, since nothing here turns the
-  operating rules off per upstream. Two limits on the evidence, stated so it is not
+  reached through an upstream marked `remote: true` sits on the other. For that
+  route the upstream setting `operating_rules: false` removes the prescribed way of
+  working and keeps the index of team standards and every enforced rule. It is on
+  by default, and no tier is inferred from the model, because the paper names
+  models and draws no line between them. Two limits on the evidence, stated so it is not
   stretched. Their lower-tier models are far larger than a typical local one, and
   the reversal is measured on one benchmark.
 - **Governance: `agentgateway`.** It is a Linux Foundation project with an

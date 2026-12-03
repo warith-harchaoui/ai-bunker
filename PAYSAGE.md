@@ -220,9 +220,11 @@ et aucun moyen d'utiliser le modèle sans elle.
   frontière, il perd de 2,5 à 7,6. Leurs mots pour les deux côtés sont *béquille* et
   *cage*. Un modèle servi sur une machine que son exploitant possède se tient du côté
   béquille, le cas pour lequel ce projet a été construit. Un modèle frontière joint
-  par un upstream marqué `remote: true` se tient de l'autre, et il reçoit pourtant la
-  charte entière à chaque requête, puisque rien ici ne coupe les règles de travail
-  par upstream. Deux limites de la preuve, dites pour qu'on ne l'étire pas. Leurs
+  par un upstream marqué `remote: true` se tient de l'autre. Pour cette route, le
+  réglage d'upstream `operating_rules: false` retire la manière de travailler
+  prescrite et garde l'index des standards de l'équipe ainsi que toutes les règles
+  appliquées. Il est actif par défaut, et aucun niveau n'est déduit du modèle, parce
+  que l'article nomme des modèles sans tracer de ligne entre eux. Deux limites de la preuve, dites pour qu'on ne l'étire pas. Leurs
   modèles de gamme inférieure sont bien plus gros qu'un modèle local typique, et le
   renversement est mesuré sur un seul banc d'essai.
 - **Gouvernance : `agentgateway`.** C'est un projet de la Linux Foundation, avec un

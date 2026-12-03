@@ -455,7 +455,10 @@ fois surprenant et inutile.
 **2 — Injecter la charte.** En premier bloc système, à position stable, parce
 que le cache de préfixe d'un moteur de service ne sert que tant que la tête du
 prompt est identique octet pour octet. Idempotent : une conversation rejouée
-n'accumule pas de copies.
+n'accumule pas de copies. Un upstream réglé sur `operating_rules: false` reçoit
+l'index sans la manière de travailler prescrite, pour un modèle frontière dont
+[`PAYSAGE.md`](PAYSAGE.md) explique pourquoi ce préréglage coûte plus qu'il ne
+rapporte.
 
 **3 — Mesurer et faire respecter le budget.** Compté avec le tokenizer du
 moteur lui-même. Une session sans place pour travailler est refusée **ici**,
@@ -1107,7 +1110,7 @@ ce tableau le dit.
 | `ai_bunker/sizing.py` + `report.py` — modèle, catalogue, CLI | ✅ |
 | `docs/SIZING.md` — la décision d'achat, chiffrée | ✅ |
 | `ai_bunker/budget.py` — comptabilité de tokens, détaillée et bloquante | ✅ |
-| 1279 tests, `ruff` propre | ✅ |
+| 1282 tests, `ruff` propre | ✅ |
 | `scripts/lint_acronyms.py` — chaque sigle explicité avant usage | ✅ |
 | `ai_bunker/budget.py` — comptabilité de tokens côté serveur | ✅ |
 | `ai_bunker/charter.py` — index, fiches à la demande, empreinte | ✅ |

@@ -58,6 +58,17 @@ class Upstream:
     #: True when the request leaves the local network. Recorded so every
     #: routed request can be logged as such, rather than discovered later.
     remote: bool = False
+    #: Whether requests to this upstream carry the charter's operating rules,
+    #: the prescribed way of working (`charter/AGENTS.md`). The index of the
+    #: team's standards and every enforced rule stay either way: screening,
+    #: refusals and the budget never went through the prompt.
+    #:
+    #: On by default, which is the case this project was built for. *Freehand*
+    #: (arXiv 2612.02442, figure 5) measured presets of this kind helping
+    #: lower-tier models by 5.1 to 6.7 points and costing frontier models 2.5
+    #: to 7.6. Which side a model is on is the operator's call: no tier is
+    #: inferred here, because the paper names models and draws no line.
+    operating_rules: bool = True
 
     @property
     def tokenize_url(self) -> str:
@@ -387,7 +398,9 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
 }
 
 #: The keys of one upstream, and of one long-form `needs` entry.
-UPSTREAM_KEYS = frozenset({"api_key", "base_url", "model", "remote", "served_context", "tokenizer"})
+UPSTREAM_KEYS = frozenset(
+    {"api_key", "base_url", "model", "operating_rules", "remote", "served_context", "tokenizer"}
+)
 NEED_KEYS = frozenset({"model", "upstream"})
 
 
@@ -588,6 +601,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
             model=str(spec.get("model") or ""),
             tokenizer=str(spec.get("tokenizer") or ""),
             remote=_as_bool(spec.get("remote"), False),
+            operating_rules=_as_bool(spec.get("operating_rules"), True),
         )
 
     budget = _mapping(raw.get("budget"))
