@@ -5,6 +5,12 @@ Standardization's year-month-day order.
 
 ## [Unreleased]
 
+### Changed
+
+- **No upper bound on Python any more.** `requires-python` was capped at
+  `>=3.10,<3.14` with no recorded reason, which refused every newer Python at install
+  time; it is now `>=3.10`. Badges and prerequisites say "Python 3.10 or later".
+
 ### A bound on turns in flight, and it is off until you set it
 
 `gateway.max_concurrent` caps how many turns may be against the engine at

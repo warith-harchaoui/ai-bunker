@@ -14,8 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The suite, on the two interpreters that bound what `pyproject.toml`
-  # declares: `>=3.10,<3.14`.
+  # The suite, on the oldest interpreter `pyproject.toml` accepts and the
+  # newest one released. The manifest says `>=3.10` with no ceiling, so the
+  # top leg is a promise made on behalf of every later Python: it follows the
+  # newest release, or the missing ceiling claims more than the lane checks.
   #
   # It was all four, and every leg also ran the seven checks below -- lint,
   # format, rules, three page audits and doctor -- none of which can produce a
@@ -24,7 +26,7 @@ jobs:
   # wheel the step below no longer downloads.
   #
   # What the trim gives up is stated rather than implied: a bug that appears
-  # on 3.11 or 3.12 and on neither 3.10 nor 3.13 would now reach a release.
+  # between the two legs and on neither of them would now reach a release.
   # That is a narrow window -- the project has no version-conditional code and
   # no C extension of its own -- and it is the trade a light lane is.
   test:
@@ -32,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.13"]
+        python-version: ["3.10", "3.14"]
 
     steps:
       - uses: actions/checkout@v5
@@ -62,7 +64,7 @@ jobs:
       # One run, two answers. Coverage was a second step here for exactly one
       # commit, and a second step means a second full suite: the lane paid
       # twice to learn one number. `--cov` on the leg that already runs is
-      # free, and only on 3.13 because the figure cannot differ by interpreter
+      # free, and only on the newest leg because the figure cannot differ by interpreter
       # for a pure-Python package -- the same argument as the matrix trim
       # above. The floor lives in `pyproject.toml`, where `coverage` reads it
       # whoever invokes it, rather than in a flag one `-p` can remove.
@@ -80,7 +82,7 @@ jobs:
       # happen to live inside the suite. `markers` in `pyproject.toml` carries
       # the trade this gives up.
       - name: Tests
-        if: matrix.python-version != '3.13'
+        if: matrix.python-version != '3.14'
         run: pytest -q -m "not gate"
 
       # This step is the loudest thing in the lane and worth knowing before
@@ -91,7 +93,7 @@ jobs:
       # identical work. It went down, and nothing here claims to know how much
       # of that was the round.
       - name: Tests with coverage
-        if: matrix.python-version == '3.13'
+        if: matrix.python-version == '3.14'
         run: pytest -q --cov --cov-report=term
 
   # Everything whose answer does not depend on the interpreter, once.

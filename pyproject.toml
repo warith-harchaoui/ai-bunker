@@ -7,7 +7,7 @@ name = "ai-bunker"
 version = "0.2.0"
 description = "Sovereign serving layer for coding agents: one GPU, one charter, a context budget the server actually counts."
 readme = "README.md"
-requires-python = ">=3.10,<3.14"
+requires-python = ">=3.10"
 license = { text = "BSD-3-Clause" }
 authors = [{ name = "Warith Harchaoui", email = "warithmetics@deraison.ai" }]
 keywords = ["llm", "vllm", "gateway", "openai-compatible", "sovereignty", "coding-agent", "context-budget"]
@@ -19,6 +19,7 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Software Development :: Quality Assurance",
 ]
 
@@ -161,7 +162,7 @@ addopts = "-q -p no:deepeval -p no:langsmith_plugin -p no:hydra_pytest -p no:fak
 
 # One marker, for tests whose answer cannot depend on the interpreter: the
 # linters that read committed files, the figure audit, the film spec, the
-# handoff gate, the published-figure check. The suite runs on 3.10 and 3.13,
+# handoff gate, the published-figure check. The suite runs on 3.10 and 3.14,
 # so without this they are paid for twice -- which is the argument `ci.yml`
 # already makes, in prose, for keeping lint, format, rules and the page audits
 # in a `gate` job that runs once. This is the same argument applied to the
@@ -200,7 +201,7 @@ addopts = "-q -p no:deepeval -p no:langsmith_plugin -p no:hydra_pytest -p no:fak
 # stopped paying for that as well.
 #
 # What it gives up, stated rather than implied: a defect that appears when one
-# of those gates runs under 3.10 and not under 3.13 would now reach a release.
+# of those gates runs under 3.10 and not under 3.14 would now reach a release.
 # None of them has version-conditional code, and `scripts/` is not shipped in
 # the wheel at all -- but the window is real and this is where it is written
 # down.

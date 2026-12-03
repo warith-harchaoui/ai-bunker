@@ -3,7 +3,7 @@
 [🇫🇷](https://github.com/warith-harchaoui/ai-bunker/blob/main/LISEZMOI.md) · [🇬🇧](https://github.com/warith-harchaoui/ai-bunker/blob/main/README.md)
 
 ![Licence](https://img.shields.io/badge/licence-BSD--3--Clause-blue)
-![Python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Local-first](https://img.shields.io/badge/local--first-oui-brightgreen)
 ![État](https://img.shields.io/badge/état-0.2.0--alpha-orange)
 
@@ -1187,7 +1187,7 @@ moteur → rendre une justification discutable.**
 
 ## Installation
 
-**Prérequis** : **Python 3.10–3.13** et **git**. Un GPU n'est nécessaire que sur
+**Prérequis** : **Python 3.10 ou plus récent** et **git**. Un GPU n'est nécessaire que sur
 la machine qui **sert** ; les clients n'en ont pas besoin.
 
 - 🍎 **macOS** ([Homebrew](https://brew.sh)) : `brew install python git`

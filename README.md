@@ -3,7 +3,7 @@
 [🇫🇷](https://github.com/warith-harchaoui/ai-bunker/blob/main/LISEZMOI.md) · [🇬🇧](https://github.com/warith-harchaoui/ai-bunker/blob/main/README.md)
 
 ![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)
-![Python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Local-first](https://img.shields.io/badge/local--first-yes-brightgreen)
 ![Status](https://img.shields.io/badge/status-0.2.0--alpha-orange)
 
@@ -1110,7 +1110,7 @@ Same philosophy throughout the suite: **measure the criteria → select the engi
 
 ## Installation
 
-**Prerequisites**: **Python 3.10–3.13** and **git**. A GPU is required only on
+**Prerequisites**: **Python 3.10 or later** and **git**. A GPU is required only on
 the machine that *serves*; clients need neither.
 
 - 🍎 **macOS** ([Homebrew](https://brew.sh)): `brew install python git`

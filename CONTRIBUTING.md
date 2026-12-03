@@ -82,9 +82,9 @@ python scripts/lint_handoff.py       # the session handoff still describes this 
 python scripts/sync_counts.py        # rewrite every quoted figure from its source
 ```
 
-CI runs all of these. The suite runs on **Python 3.10 and 3.13** — the two
-ends of the range `pyproject.toml` declares — and everything else runs once,
-on 3.13, because lint, format, rule evidence, the three page audits and
+CI runs all of these. The suite runs on **Python 3.10 and 3.14** — the oldest
+interpreter `pyproject.toml` accepts and the newest released — and everything
+else runs once, on 3.13, because lint, format, rule evidence, the three page audits and
 `doctor` cannot answer differently on a different interpreter. Four of the
 commands above reach CI through the suite rather than through a workflow step,
 because the suite calls them: the acronym linter (`tests/test_acronyms.py`),
