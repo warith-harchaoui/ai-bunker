@@ -183,27 +183,32 @@ def test_the_boundary_is_not_off_by_one():
 # ---------------------------------------------------------------------------
 
 
+def _answer_ok(request: httpx.Request) -> httpx.Response:
+    if request.url.path.endswith("/tokenize"):
+        return httpx.Response(404)
+    return httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": "ok"},
+                    "finish_reason": "stop",
+                }
+            ]
+        },
+    )
+
+
 @pytest.fixture
 def gateway(monkeypatch):
+    return _gateway(monkeypatch, _answer_ok)
+
+
+def _gateway(monkeypatch, handler):
     from fastapi.testclient import TestClient
 
     from ai_bunker.gateway import create_app
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/tokenize"):
-            return httpx.Response(404)
-        return httpx.Response(
-            200,
-            json={
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": {"role": "assistant", "content": "ok"},
-                        "finish_reason": "stop",
-                    }
-                ]
-            },
-        )
 
     transport = httpx.MockTransport(handler)
     real = httpx.AsyncClient
@@ -418,3 +423,71 @@ def test_a_client_that_declares_no_output_is_not_given_an_invented_one():
         for junk in (0, -1, "lots", None):
             got = apply_inbound({**body, field: junk}, **_kwargs())
             assert got.budget is not None and got.budget.max_output == 4096, (field, junk)
+
+
+# ---------------------------------------------------------------------------
+# Every surface at the line, not only the first one.
+#
+# The comparison sweep on `gateway.py` found the ceiling pinned to the
+# character on `/v1/chat/completions` and nowhere else: on the three surfaces
+# that copied it, `>` could become `>=` and nothing turned red.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "route", ["/a2a/v1/message:send", "/v1/embeddings", "/v1/images/generations"]
+)
+def test_every_surface_admits_a_body_exactly_at_the_ceiling(gateway, route):
+    """Whatever the route does next, a body on the line is not refused for its
+    size, and one character more is."""
+    body = {"model": "m", "pad": ""}
+    body["pad"] = "A" * (CEILING - request_chars(body))
+    assert request_chars(body) == CEILING, "the fixture has to sit exactly on the line"
+    assert gateway.post(route, json=body).status_code != 413
+
+    body["pad"] += "A"
+    assert gateway.post(route, json=body).status_code == 413
+
+
+def test_health_counts_each_rule_scope_once(gateway):
+    """`/health` publishes the rule counts per scope. They were read nowhere
+    but a log line, so each count could have been every *other* scope."""
+    from collections import Counter as Tally
+
+    from ai_bunker.rules import load_rules
+
+    by_scope = Tally(r.scope for r in load_rules("charter/rules"))
+    published = gateway.get("/health").json()["rules"]
+    assert published == {s: by_scope[s] for s in ("output", "command", "tool")}
+    assert len(set(published.values())) > 1, "equal counts would make the check blind"
+
+
+def test_a_400_from_the_engine_mid_stream_reaches_the_client_as_an_error(monkeypatch):
+    """`>= 400` is where an engine's refusal stops being relayed as content.
+    A 400 is the edge, and the commonest one: the engine's own "too long"."""
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/tokenize"):
+            return httpx.Response(404)
+        return httpx.Response(400, json={"error": {"message": "prompt is too long"}})
+
+    client = _gateway(monkeypatch, refuse)
+    body = {"model": "m", "stream": True, "messages": [{"role": "user", "content": "hi"}]}
+    text = client.post("/v1/chat/completions", json=body).text
+    assert "upstream_error" in text and "prompt is too long" in text, text
+    assert text.rstrip().endswith("data: [DONE]")
+
+
+def test_an_estimated_budget_is_announced_to_the_operator(gateway, monkeypatch):
+    """An engine that cannot tokenize leaves the budget a ratio estimate, the
+    exact figure of the founding incident, and the operator is told so. The
+    warning was emitted nowhere a test looked, so it could have fired for
+    every engine *except* the one that does not tokenize."""
+    import ai_bunker.gateway as gw
+
+    said: list[str] = []
+    monkeypatch.setattr(gw.osh, "warning", lambda message, *a, **k: said.append(message))
+    gateway.post(
+        "/v1/chat/completions", json={"model": "m", "messages": [{"role": "user", "content": "hi"}]}
+    )
+    assert any("the budget for it is an ESTIMATE" in m for m in said), said

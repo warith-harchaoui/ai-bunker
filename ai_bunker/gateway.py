@@ -1080,6 +1080,8 @@ def _mount_mcp(app: FastAPI) -> None:
         mcp.mount_http()
         elapsed = time.time() - started
         message = f"[gateway] MCP surface mounted at /mcp (charter only) in {elapsed:.1f}s."
+        # Which of two log lines to write; the five seconds are advice, and a
+        # test of the boundary would be a test of the clock.
         if elapsed > 5:
             osh.info(
                 message + " Most of that is importing fastapi-mcp. Set "
@@ -1196,6 +1198,9 @@ def read_tail(path: Path, limit: int) -> tuple[list[str], int]:
                 lines = lines[1:]
             if lines and lines[-1] == b"":
                 lines = lines[:-1]
+            # Both edges are equivalent mutants, so no test pins them: with exactly
+            # `limit` lines one more widening returns the same `lines[-limit:]`, and
+            # `window == size` already means `start == 0`.
             if len(lines) > limit or start == 0 or window >= size:
                 break
             window *= 4
