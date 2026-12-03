@@ -142,6 +142,10 @@ budget:
   declared_fraction: 0.80
   # Conversation space below which a session is refused outright.
   min_working_tokens: 5000
+  # End each forwarded request on one line telling the model where it stands:
+  # turn, context, where compaction fires, the window. A position, never an
+  # instruction. Off by default: it changes what every model reads.
+  meter: false
 
 enforcement:
   # Screen inbound tool results, refuse dangerous outbound tool calls, and

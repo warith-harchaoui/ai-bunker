@@ -5,6 +5,19 @@ Standardization's year-month-day order.
 
 ## [Unreleased]
 
+### A meter the model reads, and it is off until you set it
+
+`budget.meter: true` ends every forwarded request on one line: the turn, the
+context in tokens, where the client's compaction fires, and the window
+declared against the window served. It goes on the last user message or tool
+result, after the untrusted-text boundary, and only on the forwarded copy, so
+the client's history never carries it and lines never stack. A session the
+budget refuses carries none. Counted with the same counter as the budget, and
+labelled "estimated" when that counter is the ratio.
+
+Taken from *Freehand* (arXiv 2612.02442), whose harness reports the same
+position after every turn and never says what to do about it.
+
 ### Changed
 
 - **No upper bound on Python any more.** `requires-python` was capped at

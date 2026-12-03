@@ -484,6 +484,23 @@ met en file jusqu'à `OLLAMA_MAX_QUEUE` puis répond `503` en cours de requête,
 vLLM met en file sur `max-num-seqs` et ne refuse jamais, donc l'appelant
 attend. `ai-bunker doctor` dit dans lequel des deux cas vous êtes.
 
+Le budget est aussi dit au modèle lui-même, si vous le demandez. Avec
+`budget.meter: true`, chaque requête transmise se termine sur une ligne, hors
+de la frontière de texte non fiable du dernier résultat d'outil :
+
+```text
+[ai-bunker] tour 7 | contexte 12480 tokens | compaction à 20214 | fenêtre 26214 déclarée sur 32768 servie
+```
+
+Elle énonce une position, jamais une consigne. L'idée vient du compteur de
+[*Freehand*](https://arxiv.org/abs/2612.02442), dont les auteurs ont remplacé
+la gestion de contexte du modèle, guidée par cette ligne, par un seuil de
+compaction fixe, et mesuré la même précision pour 7 à 19 % de coût en plus. La
+passerelle est la partie en mesure d'énoncer ce chiffre honnêtement, parce
+qu'elle tient le tokenizer ; le client ne fait qu'estimer. Inactif par défaut,
+puisqu'il change ce que lit chaque modèle. La ligne dit « estimation » dès que
+le compte vient du ratio caractères par token plutôt que d'un tokenizer.
+
 **4 — Filtrer les appels d'outils sortants.** Quand le modèle répond par un
 `tool_call` portant une commande shell, **cette commande n'a pas encore
 tourné**. C'est le seul point d'application qu'aucun client ne peut contourner.
@@ -1090,7 +1107,7 @@ ce tableau le dit.
 | `ai_bunker/sizing.py` + `report.py` — modèle, catalogue, CLI | ✅ |
 | `docs/SIZING.md` — la décision d'achat, chiffrée | ✅ |
 | `ai_bunker/budget.py` — comptabilité de tokens, détaillée et bloquante | ✅ |
-| 1268 tests, `ruff` propre | ✅ |
+| 1279 tests, `ruff` propre | ✅ |
 | `scripts/lint_acronyms.py` — chaque sigle explicité avant usage | ✅ |
 | `ai_bunker/budget.py` — comptabilité de tokens côté serveur | ✅ |
 | `ai_bunker/charter.py` — index, fiches à la demande, empreinte | ✅ |

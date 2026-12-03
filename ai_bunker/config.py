@@ -95,6 +95,11 @@ class Settings:
     compaction_reserve: int = 0
     declared_fraction: float = DECLARED_FRACTION
     min_working_tokens: int = MIN_WORKING_TOKENS
+    #: End each forwarded request on one line saying where the session
+    #: stands: turn, context, the compaction trigger, the window. Off by
+    #: default, because it changes what every model reads; see
+    #: `ai_bunker.pipeline.meter_line` for what it says and why.
+    budget_meter: bool = False
     mark_provenance: bool = True
     enforce_budget: bool = True
     enforce_commands: bool = True
@@ -363,7 +368,7 @@ def _warn_about_duplicates(text: str, path: Path) -> None:
 #: keys, and those are checked.
 SECTION_KEYS: dict[str, frozenset[str]] = {
     "gateway": frozenset({"api_key", "max_concurrent"}),
-    "budget": frozenset({"compaction_reserve", "declared_fraction", "min_working_tokens"}),
+    "budget": frozenset({"compaction_reserve", "declared_fraction", "meter", "min_working_tokens"}),
     "enforcement": frozenset(
         {
             "budget",
@@ -610,6 +615,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
         compaction_reserve=int(budget.get("compaction_reserve") or 0),
         declared_fraction=float(budget.get("declared_fraction") or DECLARED_FRACTION),
         min_working_tokens=int(budget.get("min_working_tokens") or MIN_WORKING_TOKENS),
+        budget_meter=_as_bool(budget.get("meter"), False),
         mark_provenance=_as_bool(enforcement.get("mark_provenance"), True),
         enable_mcp=_as_bool(enforcement.get("mcp"), True),
         project_root=str(enforcement.get("project_root") or ""),

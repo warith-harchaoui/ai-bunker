@@ -451,6 +451,23 @@ decides instead: Ollama queues to `OLLAMA_MAX_QUEUE` and then answers `503`
 mid-request, vLLM queues on `max-num-seqs` and never refuses, so the caller
 waits. `ai-bunker doctor` says which of the two you are running.
 
+The budget is also something the model itself is told, if you ask. With
+`budget.meter: true`, every forwarded request ends on one line, outside the
+untrusted-text boundary of the last tool result:
+
+```text
+[ai-bunker] turn 7 | context 12480 tokens | compaction at 20214 | window 26214 declared of 32768 served
+```
+
+It states a position and never an instruction. The idea is the meter of
+[*Freehand*](https://arxiv.org/abs/2612.02442), whose authors replaced a
+model's own context management, guided by that line, with a fixed compaction
+threshold and measured the same accuracy at 7 to 19 % more cost. The gateway
+is the party able to state the figure honestly, because it holds the
+tokenizer; the client only estimates. Off by default, since it changes what
+every model reads. The line says "estimated" whenever the count comes from the
+characters-per-token ratio rather than a tokenizer.
+
 **4 — Screen outbound tool calls.** When the model answers with a `tool_call`
 carrying a shell command, **that command has not run yet**. This is the one
 enforcement point no client can bypass. The refusal comes back shaped as a
@@ -1017,7 +1034,7 @@ Nothing above is a claim about shipped code unless this table says so.
 | `ai_bunker/sizing.py` + `report.py` — roofline model, catalogue, CLI | ✅ |
 | `docs/SIZING.md` — the buying decision, costed | ✅ |
 | `ai_bunker/budget.py` — server-side token accounting, itemised and gated | ✅ |
-| 1268 tests, `ruff` clean | ✅ |
+| 1279 tests, `ruff` clean | ✅ |
 | `scripts/lint_acronyms.py` — every abbreviation spelled out before use | ✅ |
 | `ai_bunker/budget.py` — server-side token accounting | ✅ |
 | `ai_bunker/charter.py` — index, pages on demand, fingerprint | ✅ |

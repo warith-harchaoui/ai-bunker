@@ -57,7 +57,7 @@ from ai_bunker.charter import Charter, system_blocks
 from ai_bunker.dependencies import as_note as dependency_note
 from ai_bunker.dependencies import as_rule as dependency_rule
 from ai_bunker.dependencies import check as dependency_check
-from ai_bunker.i18n import DEFAULT_LOCALE
+from ai_bunker.i18n import DEFAULT_LOCALE, translator
 from ai_bunker.payments import as_rule as payment_rule
 from ai_bunker.payments import inspect as payment_inspect
 from ai_bunker.rules import (
@@ -428,8 +428,12 @@ def apply_inbound(
     approved_tools: dict[str, str] | None = None,
     allow_hosts: tuple[str, ...] = (),
     neutralise: bool = False,
+    meter: bool = False,
 ) -> Applied:
     """Run stages 1 to 3 over an inbound request.
+
+    With ``meter``, the forwarded request also ends on one line telling the
+    model where it stands: see :func:`meter_line`.
 
     Returns
     -------
@@ -504,6 +508,13 @@ def apply_inbound(
 
     budget = measure_request(prepared, **budget_kwargs)
 
+    if meter and budget.verdict != "unusable":
+        messages = prepared["messages"]
+        context = budget.floor_tokens + counter.count(conversation_text(messages))
+        turn = 1 + sum(1 for m in messages if m.get("role") == "assistant")
+        line = meter_line(budget, context=context, turn=turn, locale=locale)
+        prepared = {**prepared, "messages": append_meter(messages, line)}
+
     fingerprint = charter.fingerprint[:16] if charter.pages or charter.operating_rules else ""
     return Applied(
         request=prepared,
@@ -512,6 +523,84 @@ def apply_inbound(
         decisions=decisions_for(inbound + declarations, charter=fingerprint),
         withheld_tools=[tool.name for tool in withheld],
     )
+
+
+def conversation_text(messages: list[dict[str, Any]]) -> str:
+    """The text of every message but the system prompt, which the floor counts.
+
+    Content strings, the text parts of a multimodal content list, and the name
+    and arguments of each tool call. An image part has no text and adds
+    nothing, so a conversation carrying screenshots is under-counted by their
+    cost, which this function cannot see.
+    """
+    parts: list[str] = []
+    for message in messages:
+        if message.get("role") == "system":
+            continue
+        content = message.get("content")
+        if isinstance(content, str):
+            parts.append(content)
+        elif isinstance(content, list):
+            parts += [
+                p["text"] for p in content if isinstance(p, dict) and isinstance(p.get("text"), str)
+            ]
+        for call in message.get("tool_calls") or []:
+            function = (call or {}).get("function") or {}
+            parts.append(f"{function.get('name') or ''} {function.get('arguments') or ''}")
+    return "\n".join(p for p in parts if p)
+
+
+def meter_line(budget: Budget, *, context: int, turn: int, locale: str = DEFAULT_LOCALE) -> str:
+    """One line saying where a session stands, and nothing about what to do.
+
+    The meter of *Freehand* (arXiv 2612.02442): after every turn their harness
+    reports the turn, the context size, the tokens and the time, "telling the
+    model where it stands but never what to do about it". Their ablation
+    replaced a model managing its own context, guided by that line, with a
+    fixed compaction threshold: the same accuracy, 7 to 19 % more cost.
+
+    The party able to say it honestly is the one holding the tokenizer, which
+    is this gateway and not the client. There is no cost or time here: the
+    engine is local and bills nothing, and the gateway does not see a session
+    end to end. What it has is the window, and where the client's own
+    compaction will fire inside it.
+
+    The context figure counts the text of the conversation plus the measured
+    floor. The chat template adds a few tokens per message, so the figure
+    falls short by that much; when the counter is the ratio estimate, the line
+    says so.
+    """
+    t = translator(locale)
+    return t(
+        "meter.line",
+        turn=turn,
+        context=context,
+        compaction=budget.compaction_starts_at,
+        declared=budget.declared_context,
+        served=budget.served_context,
+        estimate="" if budget.exact else t("meter.estimated"),
+    )
+
+
+def append_meter(messages: list[dict[str, Any]], line: str) -> list[dict[str, Any]]:
+    """End the last message on ``line``, where the model reads last.
+
+    Only a user message or a tool result carries it: that is what the model is
+    about to answer. The line lives on the forwarded copy alone, so the client
+    sends its history back without it and nothing accumulates. The engine's
+    prefix cache loses at most the last message, which was new anyway.
+    """
+    if not messages or messages[-1].get("role") not in ("user", "tool"):
+        return messages
+    last = dict(messages[-1])
+    content = last.get("content")
+    if isinstance(content, list):
+        last["content"] = [*content, {"type": "text", "text": line}]
+    elif content:
+        last["content"] = f"{content}\n\n{line}"
+    else:
+        last["content"] = line
+    return [*messages[:-1], last]
 
 
 def apply_outbound(

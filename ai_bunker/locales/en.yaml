@@ -77,6 +77,14 @@ breaker:
     trying to do and what was refused, and let the user decide. An operator can clear
     this with `ai-bunker breaker --reset`.
 
+# The per-turn meter. A statement of position, never an instruction: the
+# model decides what to do about it.
+meter:
+  line: >-
+    [ai-bunker] turn {turn} | context {context} tokens{estimate} | compaction at
+    {compaction} | window {declared} declared of {served} served
+  estimated: " (estimated)"
+
 payments:
   refusal: >-
     This call moves money and will not be forwarded: {problems}. A payment is forwarded

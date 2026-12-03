@@ -1144,6 +1144,7 @@ def _prepare(
         mark_provenance=s.mark_provenance,
         allow_hosts=s.render_allow_hosts,
         neutralise=s.render_neutralise,
+        meter=s.budget_meter,
     )
 
 

@@ -84,6 +84,14 @@ breaker:
     laissez l'utilisateur décider. Un exploitant peut lever cet arrêt avec
     `ai-bunker breaker --reset`.
 
+# Le compteur de chaque tour. Une position, jamais une consigne : le modèle
+# décide quoi en faire.
+meter:
+  line: >-
+    [ai-bunker] tour {turn} | contexte {context} tokens{estimate} | compaction à
+    {compaction} | fenêtre {declared} déclarée sur {served} servie
+  estimated: " (estimation)"
+
 payments:
   refusal: >-
     Cet appel déplace de l'argent et ne sera pas transmis : {problems}. Un paiement n'est
