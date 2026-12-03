@@ -712,6 +712,54 @@ def test_measuring_does_not_send_unless_asked():
     assert counter.backend == "ratio"
 
 
+class _FakeOllama:
+    """An engine with no `/tokenize`, that reports `prompt_eval_count`.
+
+    The count is the word count plus a fixed template overhead, which is the
+    shape Ollama's chat template gives: 29 tokens on `qwen2.5:3b`. An engine
+    built with `silent=True` reports a zero, which is what a broken model
+    load looks like from outside.
+    """
+
+    def __init__(self, overhead: int = 29, silent: bool = False):
+        self.overhead = overhead
+        self.silent = silent
+
+    def post(self, url, json=None, timeout=None):
+        if not url.endswith("/api/generate"):
+            return _FakeResponse({"tokens": []})
+        words = len(json["prompt"].split())
+        return _FakeResponse({"prompt_eval_count": 0 if self.silent else words + self.overhead})
+
+
+def test_the_engine_probe_subtracts_the_template_it_measured(monkeypatch):
+    """The Ollama path, which only the integration suite used to reach."""
+    import httpx
+
+    monkeypatch.setattr(httpx, "post", _FakeOllama(overhead=29).post)
+    c = Counter(base_url="http://engine.test/v1", model="m", allow_engine_probe=True)
+    assert c.backend == "server"
+    assert c.exact is True
+    assert c.count("one two three") == 3
+
+
+def test_an_engine_probe_that_counts_nothing_is_not_trusted(monkeypatch):
+    """`single <= 0`, at the zero.
+
+    Round 42 turned it into `< 0` and the suite stayed green, because no unit
+    test reached this path at all. The mutant trusts a zero: it records a
+    template overhead of -1 and counts every text one token high, on an engine
+    that is plainly not counting. A zero disqualifies here exactly as it does
+    on the `/tokenize` dialects above.
+    """
+    import httpx
+
+    monkeypatch.setattr(httpx, "post", _FakeOllama(silent=True).post)
+    c = Counter(base_url="http://engine.test/v1", model="m", allow_engine_probe=True)
+    assert c.backend == "ratio"
+    assert c.exact is False
+
+
 def test_a_probe_must_not_wait_like_a_count():
     """The constant, asserted for free.
 
@@ -930,10 +978,58 @@ def test_a_floor_and_a_reply_that_exactly_fill_the_engine_are_admitted(counter):
         f"floor {floor} plus a {reply}-token reply is exactly what the engine serves, which fits"
     )
 
+    # The verdict too. The comparison is written twice, once for the sentence
+    # and once forty lines down for the verdict, and round 42 found the second
+    # copy free to flip: the operator was told the session fits while the
+    # gateway refused it with a 413. The window is too small for the default
+    # working minimum, so that bound is lowered to one token: only the
+    # admission bound is left to decide.
+    def verdict(served: int) -> str:
+        return measure_request(
+            request,
+            counter=counter,
+            served_context=served,
+            declared_context=floor + 1,
+            compaction_reserve=0,
+            max_output=reply,
+            min_working=1,
+        ).verdict
+
+    assert verdict(floor + reply) != "unusable", "a session that fits is not refused"
+
     over = measure_request(
         request, counter=counter, served_context=floor + reply - 1, max_output=reply
     )
     assert any("cannot produce one turn" in w for w in over.warnings)
+    assert verdict(floor + reply - 1) == "unusable"
+
+
+def test_three_times_the_minimum_is_ok_and_one_token_less_is_tight(counter):
+    """`working < min_working * 3`, at the equals.
+
+    Round 42 loosened it to `<=` and the suite stayed green: the published
+    breakdown lands on "tight" and the healthy session on "ok", both far from
+    the line. Exactly three times the minimum is the first figure the module
+    calls comfortable, and a dashboard that shows "tight" there disagrees
+    with the threshold it publishes.
+    """
+    request = _request("x" * 4000)
+    floor = _floor_of(request, counter)
+    minimum = 500
+
+    def verdict(working: int) -> str:
+        b = measure_request(
+            request,
+            counter=counter,
+            served_context=1_000_000,
+            declared_context=floor + working,
+            min_working=minimum,
+        )
+        assert b.working_tokens == working
+        return b.verdict
+
+    assert verdict(minimum * 3) == "ok"
+    assert verdict(minimum * 3 - 1) == "tight"
 
 
 def test_working_space_exactly_at_the_minimum_is_not_refused(counter):

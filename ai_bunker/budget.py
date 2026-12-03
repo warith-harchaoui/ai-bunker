@@ -538,6 +538,8 @@ def split_system(
 
     start = rest.find("<skill>")
     end = rest.rfind("</skill>")
+    # `end >= start` is an equivalent mutant, so no test pins it: the two tags
+    # differ at their second character and can never begin at the same index.
     if start != -1 and end > start:
         stop = end + len("</skill>")
         block = rest[start:stop]
