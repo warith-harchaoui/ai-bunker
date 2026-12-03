@@ -297,6 +297,8 @@ class Rule:
         for exempt in self.allow:
             if exempt.search(whole):
                 return False
+        # `>= 0` is an equivalent mutant: a gate of zero cannot reject, since no
+        # text scores below zero. Loading refuses a negative one.
         if self.entropy > 0:
             # Score the capturing group when there is one: the interesting part
             # of `api_key = "<value>"` is the value, and padding the measurement
@@ -915,6 +917,10 @@ def screen_output(text: str, rules: list[Rule]) -> Screened:
     # and a zero would otherwise hang the one function every tool result
     # passes through.
     step = max(1, MAX_SCREEN_CHARS)
+    # Two equivalent mutants below, so no test pins them: text of exactly
+    # `step` makes the loop run once over the whole of it, and `start <=
+    # len(text)` adds one empty slice, which only a rule matching the empty
+    # string could notice.
     if len(text) <= step:
         return _screen_one_slice(text, rules)
 

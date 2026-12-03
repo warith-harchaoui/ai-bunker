@@ -1487,3 +1487,177 @@ def test_the_audit_log_tells_the_four_outcomes_apart():
 
     # And the refusal, which outranks the scope rules above it.
     assert outcome(Violation(rule=noted), refusal=noted) == "refused"
+
+
+# ---------------------------------------------------------------------------
+# The boundaries, each pinned at the value itself. Round 42's comparison sweep
+# found thirteen comparisons in this module free to move by one; every fixture
+# above sat on either side of its line and never on it.
+# ---------------------------------------------------------------------------
+
+
+def test_entropy_is_measured_from_exactly_the_minimum_length():
+    """`len(text) < MIN_ENTROPY_LENGTH`, at the equals: twelve characters are
+    enough to measure, eleven are not."""
+    import math
+
+    from ai_bunker.rules import MIN_ENTROPY_LENGTH
+
+    assert MIN_ENTROPY_LENGTH == 12
+    assert shannon_entropy("abcdefghijkl") == pytest.approx(math.log2(12))
+    assert shannon_entropy("abcdefghijk") == 0.0
+
+
+def test_a_value_exactly_at_the_entropy_gate_passes_it():
+    """`shannon_entropy(scored) < self.entropy`, at the equals.
+
+    The gate is a minimum: a value that scores exactly what the rule asks for
+    is a hit. The threshold is taken from the function itself, so the
+    comparison is between two identical floats.
+    """
+    gate = shannon_entropy("abcdefghijkl")
+    rule = _rule(match={"pattern": "[a-l]{12}", "entropy": gate})
+    assert screen_output("abcdefghijkl", [rule]).violations, "exactly the gate is a hit"
+    assert not screen_output("aabcdefghijk", [rule]).violations, "eleven symbols score lower"
+
+
+def test_an_absent_entropy_on_a_command_is_not_reported_as_ignored(caplog):
+    """`entropy > 0 and scope in ("command", "tool")`, at the zero.
+
+    With `>=`, every command and tool rule, none of which declares an entropy,
+    logged that its entropy gate was being ignored: a warning about a setting
+    nobody wrote, once per rule, at every load.
+    """
+    osh.verbosity(0)
+    with caplog.at_level("WARNING"):
+        _rule(scope="command", match={"pattern": "x"})
+    assert "entropy gate" not in caplog.text
+    with caplog.at_level("WARNING"):
+        _rule(scope="command", match={"pattern": "x", "entropy": 3.0})
+    assert "entropy gate" in caplog.text
+
+
+def test_a_bracket_class_holding_a_parenthesis_does_not_hide_a_nested_quantifier():
+    """`in_class = c != "]"`, inverted.
+
+    With `==`, a class ended after its first character, so the `)` inside
+    `[x)]` closed the group early and the nested `+` outside was never seen.
+    The pattern below backtracks catastrophically and must be named.
+    """
+    assert nested_quantifier("(a[x)]b+)+") == "(a[x)]b+)+"
+
+
+def test_a_group_body_of_exactly_twenty_four_characters_is_quoted_whole():
+    """`len(body) > 24`, at the equals: twenty-four characters are shown
+    without an ellipsis, and twenty-five are cut."""
+    body = "a+" + "b" * 22
+    assert nested_quantifier(f"({body})+") == f"({body})+"
+    assert nested_quantifier(f"({body}c)+") == f"({body[:24]}...)+"
+
+
+def test_exactly_max_notes_violations_are_listed_with_no_remainder():
+    """`len(violations) > len(shown)`, at the equals: no "and 0 other rule(s)"."""
+    from ai_bunker.rules import MAX_NOTES, Violation
+
+    violations = [Violation(rule=_rule(id=f"t.rule{i}")) for i in range(MAX_NOTES + 1)]
+    assert "other rule" not in format_note(violations[:MAX_NOTES])
+    assert "and 1 other rule(s)" in format_note(violations)
+
+
+def test_the_design_note_matches_the_scope_and_the_severity():
+    """`scope == "tool"` and `severity == "BLOCKER"` in the notes on a rule.
+
+    Each was free to invert, because the one test of design notes used a
+    command. A tool rule that only notes is told the tool stays offered; an
+    output BLOCKER without an action is told the text passes unchanged; an
+    output WARNING without one is what it says it is and carries no note.
+    """
+    tool = _rule(scope="tool", severity="WARNING")
+    assert any("stays in the list" in n for n in tool.notes), tool.notes
+
+    output_blocker = _rule(scope="output", severity="BLOCKER")
+    assert any("passes through unchanged" in n for n in output_blocker.notes)
+    assert not any("stays in the list" in n for n in output_blocker.notes)
+
+    assert _rule(scope="output", severity="WARNING").notes == ()
+
+
+class _Probe:
+    """A pattern whose search costs whatever the fake clock says it does."""
+
+    #: Read by the static stage, which must find nothing to object to.
+    pattern = "x"
+
+    def __init__(self):
+        self.length = 0
+
+    def search(self, text):
+        self.length = len(text)
+
+
+def _timed(monkeypatch, short: float, long: float) -> bool:
+    """Run the timed stage with each 16-character probe costing `short`
+    seconds and each 32-character one `long`, exactly."""
+    from ai_bunker import rules as rules_module
+
+    assert rules_module._PROBE_LENGTHS == (16, 32)
+    probe = _Probe()
+    calls = iter(range(10**6))
+
+    def clock() -> float:
+        # Calls alternate start, end. A start reads 0, an end reads the cost.
+        if next(calls) % 2 == 0:
+            return 0.0
+        return short if probe.length == 16 else long
+
+    monkeypatch.setattr(rules_module.time, "perf_counter", clock)
+    return rules_module._is_safe_pattern(probe, "t.rule")
+
+
+def test_a_pattern_exactly_at_the_time_budget_is_kept(monkeypatch):
+    """`max(timings) > PATTERN_BUDGET_S`, at the equals. The budget is what a
+    pattern may spend; spending exactly that is within it."""
+    from ai_bunker.rules import PATTERN_BUDGET_S
+
+    assert _timed(monkeypatch, PATTERN_BUDGET_S, PATTERN_BUDGET_S)
+    assert not _timed(monkeypatch, PATTERN_BUDGET_S, PATTERN_BUDGET_S * 1.01)
+
+
+def test_the_growth_check_starts_above_the_noise_floor_and_above_eightfold(monkeypatch):
+    """Both comparisons in `timings[0] > _NOISE_FLOOR_S and ratio > 8`.
+
+    A first timing exactly at the noise floor is still noise, so a ninefold
+    ratio from it is not acted on: acting on jitter is how this guard once
+    disabled two working redaction rules. Above the floor, exactly eightfold
+    is allowed and ninefold is not. Powers of two keep the ratio exact.
+    """
+    from ai_bunker.rules import _NOISE_FLOOR_S
+
+    assert _timed(monkeypatch, _NOISE_FLOOR_S, _NOISE_FLOOR_S * 9), "jitter is not growth"
+    assert _timed(monkeypatch, 2**-9, 2**-6), "exactly eightfold"
+    assert not _timed(monkeypatch, 2**-9, 2**-9 * 9)
+
+
+def test_a_match_across_a_newline_survives_where_each_slice_is_cut():
+    """The two comparisons that decide where a long input is cut.
+
+    `end < len(text)`: a last slice that reaches the end exactly is taken
+    whole. With `<=` it was cut again at its last newline, splitting a match
+    the slicing had no reason to touch.
+
+    `cut > start + step // 2`: a newline exactly half way is not far enough
+    in to cut at, so the slice keeps its full length. With `>=` it was cut
+    there, splitting a match that straddled it.
+    """
+    from ai_bunker.rules import MAX_SCREEN_CHARS
+
+    step = MAX_SCREEN_CHARS
+    rule = _rule(match={"pattern": "MARK\nER"})
+
+    at_the_end = "x" * step + "y" * (step - 7) + "MARK\nER"
+    assert len(at_the_end) == 2 * step
+    assert screen_output(at_the_end, [rule]).violations, "the last slice was cut again"
+
+    halfway = "x" * (step // 2 - 4) + "MARK\nER" + "x" * (step // 2 + 100)
+    assert halfway.index("\n") == step // 2
+    assert screen_output(halfway, [rule]).violations, "cut at a newline exactly half way"
