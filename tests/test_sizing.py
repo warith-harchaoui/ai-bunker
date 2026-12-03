@@ -377,3 +377,160 @@ def test_a_machine_with_exactly_the_sessions_asked_for_fits(catalog):
             f"{offer.accelerator_id} carries exactly the {offer.sessions_needed} sessions "
             "asked for and was refused without a reason"
         )
+
+
+# ---------------------------------------------------------------------------
+# Bounds pinned on both sides. A catalogue rarely lands exactly on one, so
+# each is set up by hand or read from the helper that holds it.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "single, sessions, verdict",
+    [
+        (20.0, 8, "comfortable"),
+        (19.99, 8, "workable"),
+        (20.0, 7, "workable"),
+        (12.0, 2, "workable"),
+        (11.99, 2, "single-user"),
+        (20.0, 1, "single-user"),
+        (20.0, 0, "unusable-for-agents"),
+    ],
+)
+def test_every_verdict_bound_is_inclusive(single, sessions, verdict):
+    from ai_bunker.sizing import _verdict
+
+    assert _verdict(single, sessions, comfort_tps=20.0) == verdict
+
+
+def test_a_machine_exactly_at_the_price_tie_is_ranked_by_capacity():
+    """Within PRICE_TIE of the cheapest, the machine with more sequences goes
+    first; the bound itself is inside, one cent past it is not."""
+    from types import SimpleNamespace
+
+    from ai_bunker.sizing import PRICE_TIE, _rank_fitting
+
+    def machine(usd: float, sessions: int):
+        return SimpleNamespace(total_usd=usd, sizing=SimpleNamespace(concurrent_sessions=sessions))
+
+    cheap = machine(1000.0, 2)
+    at_tie = machine(1000.0 * (1.0 + PRICE_TIE), 9)
+    past = machine(1000.0 * (1.0 + PRICE_TIE) + 0.01, 20)
+    assert _rank_fitting([past, cheap, at_tie]) == [at_tie, cheap, past]
+    assert _rank_fitting([]) == []
+
+
+def test_a_zero_byte_read_is_infinitely_fast_rather_than_a_crash():
+    from ai_bunker.sizing import _tps
+
+    assert _tps(1000.0, 0.7, 0.0) == float("inf")
+    assert _tps(1000.0, 0.7, 1.0) < float("inf")
+
+
+@pytest.mark.parametrize("vram, bandwidth", [(0, 1000), (96, 0)])
+def test_a_machine_with_no_memory_or_no_bandwidth_is_refused(vram, bandwidth, catalog):
+    with pytest.raises(AssertionError, match="must be positive"):
+        size_machine(vram_gib=vram, bandwidth_gbs=bandwidth, catalog=catalog)
+
+
+def test_fp8_weights_on_a_card_without_fp8_are_warned_about(catalog):
+    def warnings(primary: str) -> list[str]:
+        return size_machine(
+            accelerator="a100-80",
+            primary=primary,
+            with_vision=None,
+            with_embeddings=None,
+            catalog=catalog,
+        ).warnings
+
+    assert any("no FP8 compute" in w for w in warnings("devstral-small-2-24b"))
+    assert not any("no FP8 compute" in w for w in warnings("qwen3-coder-next"))
+
+
+def _coder(catalog, vram: float, **over):
+    return size_machine(
+        vram_gib=vram,
+        bandwidth_gbs=1000,
+        primary="qwen3-coder-next",
+        with_vision=None,
+        with_embeddings=None,
+        catalog=catalog,
+        **over,
+    )
+
+
+def test_the_served_context_is_halved_down_to_8192_and_no_further(catalog):
+    """A pool too small for even 8,192 tokens still serves 8,192: below that
+    an agent cannot work, and the verdict says so rather than the context."""
+    assert _coder(catalog, 49.05).served_context == 8192
+
+
+def test_the_context_warnings_speak_only_when_something_was_given_up(catalog):
+    full = _coder(catalog, 60)
+    assert full.served_context == find_model(catalog, "qwen3-coder-next")["max_context"]
+    assert not any(w.startswith("Serving") for w in full.warnings)
+
+    exact = _coder(catalog, 50)
+    assert exact.served_context == Assumptions().avg_live_context
+    assert not any(w.startswith("Assumed live context") for w in exact.warnings)
+
+
+def test_a_session_that_holds_no_context_is_sized_rather_than_divided_by(catalog):
+    sized = _coder(catalog, 200, assumptions=Assumptions(avg_live_context=0))
+    assert sized.concurrent_sessions == 10_000
+
+
+@pytest.mark.parametrize(
+    "platform, vram, role",
+    [("linux", 40, "server"), ("linux", 39, "client"), ("darwin", 80, "client")],
+)
+def test_a_linux_box_with_forty_gigabytes_is_a_server(platform, vram, role, monkeypatch):
+    from ai_bunker import sizing
+
+    info = {
+        "platform": platform,
+        "cpu": {"model": "cpu", "logical_cores": 8},
+        "ram_gb": 64,
+        "gpu_vendor": "nvidia",
+        "gpus": [{"memory_gb": vram}],
+    }
+    monkeypatch.setattr(sizing.osh, "hardware_info", lambda: info)
+    assert sizing.detect_machine()["role"] == role
+
+
+def test_no_sessions_serve_nobody():
+    from ai_bunker.sizing import _sessions_needed
+
+    assert team_for_sessions(0) == 0
+    assert team_for_sessions(1) >= 1
+    # Nobody ever decoding needs no sequence, even at the 100th percentile.
+    assert _sessions_needed(5, 0.0, 1.0) == 0
+
+
+def test_basic_batching_is_credible_up_to_its_bound_and_not_past_it(catalog):
+    from ai_bunker.sizing import BASIC_BATCHING_MAX_TEAM
+
+    def basic(team: int):
+        return [r for r in recommend_for_team(team, catalog=catalog) if r.batching == "basic"]
+
+    assert not any(
+        r.disqualified and "Ollama-class" in r.disqualified for r in basic(BASIC_BATCHING_MAX_TEAM)
+    )
+    assert all("Ollama-class" in (r.disqualified or "") for r in basic(BASIC_BATCHING_MAX_TEAM + 1))
+
+
+def test_a_card_the_weights_fill_exactly_does_not_fit(catalog):
+    """No room left for a single token of KV cache is a plan that does not
+    fit, even though the weights themselves do."""
+    weights, _ = weights_gib(find_model(catalog, "qwen3-coder-next"))
+    exact = _coder(catalog, weights + Assumptions().vram_overhead_gib)
+    assert exact.verdict == "does-not-fit"
+
+
+@pytest.mark.parametrize("team, p", [(2, 0.15), (3, 0.3), (4, 0.03)])
+def test_never_more_sequences_than_people_even_at_the_hundredth_percentile(team, p):
+    """Summing the binomial terms in floating point can stop a hair under
+    1.0, so a quantile of 1.0 is never reached by the sum itself."""
+    from ai_bunker.sizing import _sessions_needed
+
+    assert _sessions_needed(team, p, 1.0) == team

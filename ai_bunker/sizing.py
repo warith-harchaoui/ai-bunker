@@ -241,6 +241,8 @@ def active_weights_gib(model: dict[str, Any], quant: str | None = None) -> float
     """
     total, _ = weights_gib(model, quant)
     fraction = float(model.get("active_fraction", 1.0))
+    # `>` in place of `>=` changes nothing: at exactly 1.0 the line below
+    # returns max(total, total * 0.20), which is the total.
     if fraction >= 1.0:
         return total
     return max(total * fraction, total * 0.20)
@@ -313,6 +315,36 @@ class Sizing:
         d = asdict(self)
         d["plan"] = [asdict(p) for p in self.plan]
         return d
+
+
+def _verdict(single: float, sessions: int, comfort_tps: float) -> str:
+    """The word a sizing ends on. Every bound is inclusive: a machine that
+    reaches the comfort speed exactly has reached it."""
+    if single >= comfort_tps and sessions >= 8:
+        return "comfortable"
+    if sessions >= 2 and single >= comfort_tps * 0.6:
+        return "workable"
+    if sessions >= 1:
+        return "single-user"
+    return "unusable-for-agents"
+
+
+def _rank_fitting(fitting: list[Recommendation]) -> list[Recommendation]:
+    """Cheapest first, except within PRICE_TIE of the cheapest, where the
+    machine with more sequences goes first. The bound is inclusive."""
+    if not fitting:
+        return fitting
+    floor = min(r.total_usd for r in fitting)
+    tie = floor * (1.0 + PRICE_TIE)
+    close = sorted(
+        (r for r in fitting if r.total_usd <= tie),
+        key=lambda r: (-r.sizing.concurrent_sessions, r.total_usd),
+    )
+    rest = sorted(
+        (r for r in fitting if r.total_usd > tie),
+        key=lambda r: r.total_usd,
+    )
+    return close + rest
 
 
 def _tps(bandwidth_gbs: float, eff: float, bytes_gib: float) -> float:
@@ -505,6 +537,9 @@ def size_machine(
     # attention means a session only occupies the blocks it has actually filled,
     # so the pool does not need room for everyone at full length -- but it must
     # have room for *someone*.
+    # `full_kv >= pool` would also halve a context whose KV cache fills the
+    # pool to the byte. Both are floats in GiB computed from different
+    # figures, and no catalogue entry lands on that equality.
     while full_kv > pool and ctx > 8192:
         ctx //= 2
         full_kv = kv_gib(main, ctx, kv_dtype)
@@ -538,6 +573,7 @@ def size_machine(
     by_memory = int(pool // per_session) if per_session > 0 else 10_000
 
     sessions = max(0, min(by_memory, by_speed))
+    # At a tie both limits bind, so "speed" and "memory" are both true there.
     binding = "speed" if by_speed <= by_memory else "memory"
 
     if by_speed == 0:
@@ -552,14 +588,7 @@ def size_machine(
     aggregate = per_stream * max(sessions, 1)
     consultants = team_for_sessions(sessions, a)
 
-    if single >= a.comfort_tps and sessions >= 8:
-        verdict = "comfortable"
-    elif sessions >= 2 and single >= a.comfort_tps * 0.6:
-        verdict = "workable"
-    elif sessions >= 1:
-        verdict = "single-user"
-    else:
-        verdict = "unusable-for-agents"
+    verdict = _verdict(single, sessions, a.comfort_tps)
 
     return Sizing(
         accelerator=name,
@@ -677,6 +706,7 @@ def team_for_sessions(sessions: int, assumptions: Assumptions | None = None) -> 
     # walk. Walking was O(answer) calls to a function that is itself a loop,
     # which is what made this the hot spot.
     low, high = 1, 2
+    # `high` is a power of two, so `<=` and `<` against 100,000 never differ.
     while high < 100_000 and sessions_for_team(high, assumptions) <= sessions:
         low, high = high, high * 2
     # `low < high - 1` is the termination condition, not a taste in spelling.
@@ -708,6 +738,9 @@ def _sessions_needed(team_size: int, p: float, quantile: float) -> int:
     # One pass rather than a CDF per k: P(X=i) follows from P(X=i-1), which
     # also avoids recomputing math.comb for every term.
     term = (1 - p) ** team_size
+    # The bound is what caps the answer at the team size: at the 100th
+    # percentile, rounding can leave the sum a hair under 1.0 after every
+    # outcome, and one step more would ask for a sequence nobody is using.
     while k < team_size:
         cumulative += term
         if cumulative >= quantile:
@@ -876,17 +909,6 @@ def recommend_for_team(
     missing = [r for r in out if not r.fits]
     missing.sort(key=lambda r: -r.sizing.concurrent_sessions)
 
-    if fitting:
-        floor = min(r.total_usd for r in fitting)
-        tie = floor * (1.0 + PRICE_TIE)
-        close = sorted(
-            (r for r in fitting if r.total_usd <= tie),
-            key=lambda r: (-r.sizing.concurrent_sessions, r.total_usd),
-        )
-        rest = sorted(
-            (r for r in fitting if r.total_usd > tie),
-            key=lambda r: r.total_usd,
-        )
-        fitting = close + rest
+    fitting = _rank_fitting(fitting)
 
     return fitting + missing
