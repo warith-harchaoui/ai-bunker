@@ -578,7 +578,10 @@ def test_what_the_image_slot_adds_to_the_helpers_answer(stub_helper):
     assert all(r["affordable"] for r in choice.rejected)
 
     # And the tolerance is a tolerance rather than a floor: with the lean
-    # model out of reach of it, the best is taken after all.
+    # model out of reach of it, the best is taken after all. Exactly at the
+    # tolerance is still within it -- the edge was free to move until pinned.
+    stub_helper.plans[1]["score"] = 88 - LEAN_TOLERANCE
+    assert choose("image", vram_gib=80, bandwidth_gbs=3350.0).model_id == "lean"
     stub_helper.plans[1]["score"] = 88 - LEAN_TOLERANCE - 1
     greedy = choose("image", vram_gib=80, bandwidth_gbs=3350.0)
     assert greedy.model_id == "big"
@@ -901,3 +904,113 @@ def test_the_local_machines_bandwidth_is_borrowed_only_for_the_local_machine(hel
     if (helper.compute_profile() or {}).get("bandwidth_gbs"):
         assert here.detail["seconds_per_image"]
     assert named.detail["seconds_per_image"] is None
+
+
+# ---------------------------------------------------------------------------
+# The decisions at their exact lines, on a catalogue built to sit on them.
+#
+# The comparison sweep on `engine.py` left nine of twenty-four comparisons
+# free to flip. The shipped catalogue is why: its models sit far from every
+# threshold, so `<=` and `<` agree on all of them. These cases are built to
+# land on the lines instead, and the helper is a recorder so that what was
+# *asked* can be asserted as well as what came back.
+# ---------------------------------------------------------------------------
+
+_PARSER = ["--enable-auto-tool-choice", "--tool-call-parser", "hermes"]
+
+
+def _model(model_id, role, gib, score):
+    bench = {"swe_bench_verified": score} if role == "code" else {"openvlm_average": score}
+    return {
+        "id": model_id,
+        "role": role,
+        "params_b": gib,
+        "recommended_quant": "q",
+        "weights": {"q": gib},
+        "benchmarks": bench,
+        "hf": f"org/{model_id}",
+        "vllm_flags": _PARSER if role == "code" else [],
+    }
+
+
+#: Per role, a best model and a lighter one exactly `LEAN_TOLERANCE` behind it.
+_EDGE = {
+    "models": [
+        _model("code-best", "code", 40.0, 70.0),
+        _model("code-lean", "code", 10.0, 70.0 - LEAN_TOLERANCE),
+        _model("vis-best", "vision", 20.0, 80.0),
+        _model("vis-lean", "vision", 8.0, 80.0 - LEAN_TOLERANCE),
+    ]
+}
+
+
+@pytest.fixture
+def recorder(monkeypatch):
+    """A helper that ranks by the asked axis and remembers every question."""
+    import sys
+    import types
+
+    asked: dict = {"tasks": [], "ranks": []}
+    stub = types.ModuleType("best_engine_ai_helper")
+
+    def parse_task(task):
+        asked["tasks"].append(task)
+        return {"application": "code", "vlm_application": "vision"}
+
+    def rank(hardware, entries, kind, *, application, backend, require_structured):
+        asked["ranks"].append({"kind": kind, "require_structured": require_structured})
+        return sorted(entries, key=lambda e: -(e["benchmarks"].get(application) or 0))
+
+    stub.parse_task, stub.rank = parse_task, rank
+    stub.available_memory = lambda: {}
+    monkeypatch.setitem(sys.modules, "best_engine_ai_helper", stub)
+    return asked
+
+
+def test_the_lean_rule_takes_a_model_exactly_at_the_tolerance(recorder):
+    """`LEAN_TOLERANCE` is a distance the lighter model may be behind, and the
+    edge is inside it. The code slot takes the best regardless."""
+    assert choose("vision", vram_gib=96, catalog=_EDGE).model_id == "vis-lean"
+    assert choose("code", vram_gib=96, catalog=_EDGE).model_id == "code-best"
+
+
+def test_each_slot_asks_in_its_own_words_and_with_its_own_constraint(recorder):
+    """The vision slot describes itself with `VISION_TASK`, and only the code
+    slot demands structured output -- a tool call is constrained decoding, and
+    this catalogue's vision models do not claim it. Both were free to swap."""
+    choose("code", vram_gib=96, catalog=_EDGE)
+    choose("vision", vram_gib=96, catalog=_EDGE)
+    assert recorder["tasks"] == [TASK, VISION_TASK]
+    assert [r["require_structured"] for r in recorder["ranks"]] == [True, False]
+
+
+def test_a_model_that_fills_the_room_exactly_is_affordable(recorder):
+    """Room is the card less `OVERHEAD_GIB`; weights equal to it fit."""
+    choice = choose("vision", vram_gib=8.0 + OVERHEAD_GIB, catalog=_EDGE)
+    assert choice.model_id == "vis-lean"
+    assert choice.asked is True, choice.reason
+
+
+def test_too_small_names_the_smallest_and_rejects_only_the_others(recorder):
+    """The smallest is the answer, so it is not also in the list of what was
+    passed over -- and every other candidate is."""
+    choice = choose("vision", vram_gib=1.0, catalog=_EDGE)
+    assert choice.model_id == "vis-lean"
+    assert [r["id"] for r in choice.rejected] == ["vis-best"]
+
+
+def test_the_degraded_path_leans_for_vision_only(monkeypatch):
+    """With a helper too old to rank, the catalogue's own benchmarks decide --
+    and the anti-greed rule still applies to every slot but the coder, at the
+    same edge, while the winner is never listed among the rejected."""
+    import sys
+    import types
+
+    monkeypatch.setitem(sys.modules, "best_engine_ai_helper", types.ModuleType("old"))
+    vision = choose("vision", vram_gib=96, catalog=_EDGE)
+    code = choose("code", vram_gib=96, catalog=_EDGE)
+    assert "predates" in vision.reason
+    assert vision.model_id == "vis-lean"
+    assert code.model_id == "code-best"
+    assert [r["id"] for r in vision.rejected] == ["vis-best"]
+    assert [r["id"] for r in code.rejected] == ["code-lean"]
