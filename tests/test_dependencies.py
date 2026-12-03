@@ -86,6 +86,13 @@ def test_what_a_project_declares_is_read_from_its_manifests(tmp_path):
         ("npm install --save left-pad", "npm", ["left-pad"]),
         ("npm i @scope/pkg", "npm", []),
         ("cargo add serde", "cargo", ["serde"]),
+        # A package whose name starts with a verb. A hyphen is a word
+        # boundary, and `install-helper` used to be read as the verb
+        # `install` followed by nothing, which let it past the refusal.
+        ("npm i install-helper", "npm", ["install-helper"]),
+        ("npm i --save add-on", "npm", ["add-on"]),
+        ("pip install install-helper", "pip", ["install-helper"]),
+        ("npm i add", "npm", ["add"]),
     ],
 )
 def test_the_packages_a_command_names_are_read(command, tool, packages):

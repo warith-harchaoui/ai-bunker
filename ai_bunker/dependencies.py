@@ -68,9 +68,14 @@ MANIFESTS = (
 
 #: Installers, and where the package names start. `install` and `add` both
 #: appear; `-r requirements.txt` and flags are skipped by the parser.
+#:
+#: The verb ends at a space, not at a word boundary. A hyphen is a word
+#: boundary, so `npm i install-helper` used to read `install` out of the
+#: package's own name, start the package list after it, and find nothing to
+#: refuse.
 INSTALLERS = re.compile(
     r"\b(?P<tool>pip3?|uv|pipx|npm|pnpm|yarn|bun|cargo|go|gem|poetry|conda)\b"
-    r"[^\n]{0,40}?\b(?P<verb>install|add|get)\b",
+    r"[^\n]{0,40}?\b(?P<verb>install|add|get)(?![\w.@/-])",
     re.IGNORECASE,
 )
 
@@ -130,13 +135,12 @@ def _installer(command: str) -> re.Match[str] | None:
     """The installer invocation in a command, long form or shorthand.
 
     The earliest match wins, so a command that contains both is read from
-    where the installer actually starts.
+    where the installer actually starts. When both start at the same tool,
+    the one that ends first wins: in `npm i add`, `add` is the package npm
+    installs, and the long form would have read it as the verb.
     """
-    long_form = INSTALLERS.search(command)
-    short = SHORTHAND.search(command)
-    if long_form and short:
-        return long_form if long_form.start() <= short.start() else short
-    return long_form or short
+    found = [m for m in (INSTALLERS.search(command), SHORTHAND.search(command)) if m]
+    return min(found, key=lambda m: (m.start(), m.end()), default=None)
 
 
 def _normalise(name: str) -> str:
@@ -325,6 +329,8 @@ def _same_version(asked: str, declared: str) -> bool:
         return True
     left = asked.split(".")
     right = declared.split(".")
+    # `<=` in place of `<` changes nothing: one extra "0" on the shorter side
+    # is matched by the second loop padding the other, and zeros compare equal.
     while len(left) < len(right):
         left.append("0")
     while len(right) < len(left):

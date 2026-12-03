@@ -5,6 +5,16 @@ Standardization's year-month-day order.
 
 ## [Unreleased]
 
+### Fixed: a package whose name starts with `install` went unchecked
+
+`npm i install-helper` installed a package the project never declared, and
+the undeclared-package refusal saw nothing. A hyphen counts as a word
+boundary, so the long-form pattern read `install` out of the package's name
+as the verb and looked for packages after it. The verb now has to end at a
+space. When both patterns start at the same tool, the one that ends first
+wins, so `npm i add` reads `add` as the package npm installs. Found by a
+mutation sweep, while pinning the tie between the two patterns.
+
 ### The operating rules, switchable per upstream
 
 `operating_rules: false` on an upstream sends its requests without the
