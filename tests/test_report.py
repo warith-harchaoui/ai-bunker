@@ -342,3 +342,90 @@ def test_the_image_row_states_the_weight_format_the_provider_declares(stub_helpe
     held = next(p for p in swapped.plan if p.role == "image")
     assert held.offload and held.quant == "bf16", "both facts survive together"
     assert "offloaded" in render(swapped, show_command=False)
+
+
+# ---------------------------------------------------------------------------
+# The branches a real catalogue never lines up for, set up by hand.
+# ---------------------------------------------------------------------------
+
+
+def test_also_fits_appears_only_when_a_second_machine_fits(catalog):
+    import dataclasses
+
+    recs = recommend_for_team(4, catalog=catalog)
+    winners = [r for r in recs if r.fits]
+    assert len(winners) >= 2, "the shipped catalogue fits several machines for four people"
+    alone = [winners[0]] + [dataclasses.replace(r, fits=False) for r in recs if r is not winners[0]]
+
+    assert "ALSO FITS" in render_recommendation(recs, 4, plan="code")
+    assert "ALSO FITS" not in render_recommendation(alone, 4, plan="code")
+
+
+def test_the_full_field_says_why_each_machine_lost(catalog):
+    """Four reasons, checked in order: a disqualification, a plan larger than
+    the card, a bandwidth wall, and too few sequences."""
+    import dataclasses
+
+    base = next(r for r in recommend_for_team(4, catalog=catalog) if r.fits)
+
+    def why(verdict: str, sessions: int) -> str:
+        sizing = dataclasses.replace(base.sizing, verdict=verdict, concurrent_sessions=sessions)
+        lost = dataclasses.replace(base, fits=False, disqualified=None, sizing=sizing)
+        return render_recommendation([lost], 4, plan="code")
+
+    assert "plan exceeds VRAM" in why("does-not-fit", 3)
+    assert "bandwidth wall" in why("workable", 0)
+    only = why("workable", 1)
+    assert f"only 1 of {base.sessions_needed} sequences" in only
+    assert "plan exceeds VRAM" not in only and "bandwidth wall" not in only
+
+
+def test_only_the_first_candidate_passed_over_is_labelled():
+    from ai_bunker.report import render_choices
+
+    choice = {
+        "role": "main",
+        "model_id": "chosen",
+        "reason": "best score that fits",
+        "rejected": [
+            {"id": "first", "score": 9, "affordable": True, "weights_gib": 40},
+            {"id": "second", "score": 8, "affordable": True, "weights_gib": 30},
+            {"id": "huge", "score": 10, "affordable": False},
+        ],
+    }
+    lines = render_choices([choice])
+    assert sum("passed over" in line for line in lines) == 1
+    assert "passed over" in next(line for line in lines if "first" in line)
+    assert any("and 1 the machine could not hold at all" in line for line in lines)
+
+
+def test_a_budget_warning_wraps_at_seventy_six_columns_and_not_before():
+    """A word that brings the line to exactly 76 characters stays on it."""
+    import dataclasses
+
+    from ai_bunker.budget import Counter, measure_request
+
+    budget = measure_request(
+        {"messages": [{"role": "system", "content": "x" * 400}, {"role": "user", "content": "hi"}]},
+        counter=Counter(allow_ratio=True),
+        served_context=8192,
+    )
+    text = render_budget(dataclasses.replace(budget, warnings=["a" * 70 + " b"]))
+    assert "  ⚠  " + "a" * 70 + "\n" in text
+    assert all(len(line) <= 76 for line in text.splitlines() if "⚠" in line)
+
+
+def test_a_budget_names_what_to_cut_only_when_it_is_short_of_room():
+    import dataclasses
+
+    from ai_bunker.budget import Counter, measure_request
+
+    budget = measure_request(
+        {"messages": [{"role": "system", "content": "x" * 400}, {"role": "user", "content": "hi"}]},
+        counter=Counter(allow_ratio=True),
+        served_context=8192,
+    )
+    assert "Attack client system prompt first" in render_budget(
+        dataclasses.replace(budget, verdict="tight")
+    )
+    assert "Attack" not in render_budget(dataclasses.replace(budget, verdict="ok"))

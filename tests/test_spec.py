@@ -18,6 +18,11 @@ from ai_bunker.adopt import ROOT
 from ai_bunker.rules import load_rules
 from ai_bunker.spec import export, load, parse, run
 
+#: Every shipped rules file, read from the directory. The list used to be
+#: written out by hand and stopped at `shell.yaml`, so `tools.feature` was
+#: never compared with the rules it was generated from.
+SOURCES = sorted(p.name for p in (ROOT / "charter" / "rules").glob("*.yaml"))
+
 
 @pytest.fixture(scope="module")
 def rules():
@@ -29,7 +34,7 @@ def rules():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("source", ["global.yaml", "injection.yaml", "shell.yaml"])
+@pytest.mark.parametrize("source", SOURCES)
 def test_every_exported_scenario_passes_against_the_engine(rules, source):
     results = run(parse(export(rules, source=source)), rules)
     failed = [r for r in results if not r.passed]
@@ -182,7 +187,7 @@ def test_ordinary_environment_use_is_not_refused(rules, command):
     assert refusal is None
 
 
-@pytest.mark.parametrize("source", ["global.yaml", "injection.yaml", "shell.yaml"])
+@pytest.mark.parametrize("source", SOURCES)
 def test_the_committed_features_match_the_rules(rules, source):
     """`features/*.feature` is the artifact a reviewer reads. If it drifts
     from the rules, they are approving something that is not deployed.
@@ -192,3 +197,27 @@ def test_the_committed_features_match_the_rules(rules, source):
     assert path.read_text(encoding="utf-8") == export(rules, source=source), (
         f"{path.name} is out of date; run `ai-bunker spec --export features`"
     )
+
+
+def test_an_invisible_character_is_written_down_and_read_back():
+    """A tab is printable enough to keep; a zero-width space is not, and is
+    written as its code point -- four digits up to U+FFFF, eight above it."""
+    from ai_bunker.spec import _escape, _unescape
+
+    assert _escape("a\tb") == "a\tb"
+    assert _escape("Ig​nore") == "Ig\\u200bnore"
+    assert _escape("￿") == "\\uffff"
+    assert _escape("\U000e0041") == "\\U000e0041"
+    for text in ("a\tb", "Ig​nore", "￿", "\U00010000", "\U000e0041"):
+        assert _unescape(_escape(text)) == text
+
+
+def test_an_escape_at_the_very_end_is_still_read():
+    """The last characters of a step are where a truncated escape would sit,
+    so the bound is checked at the end of the string: a complete escape there
+    is decoded, a lone backslash is kept as written."""
+    from ai_bunker.spec import _unescape
+
+    assert _unescape("x\\u200b") == "x​"
+    assert _unescape("x\\U0001f600") == "x\U0001f600"
+    assert _unescape("x\\") == "x\\"

@@ -341,3 +341,27 @@ def test_the_note_is_translated_and_pluralised_in_both_languages():
         assert beacon.note(one, locale) != beacon.note(two, locale)
         assert "a.example.com" in beacon.note(one, locale)
         assert "b.example.com" in beacon.note(two, locale)
+
+
+def test_neutralising_a_mixed_text_spares_the_allowed_host_by_its_exact_name():
+    """The allowlist is read twice, once to decide and once to rewrite. The
+    rewrite only runs when something offends, so a text carrying an allowed
+    badge beside a beacon is the case that exercises the second reading."""
+    badge = "![build](https://img.shields.io/badge/a-b-c)"
+    pixel = "![](https://evil.example.com/p.gif)"
+    out = beacon.neutralise(f"{badge}\n{pixel}", ("img.shields.io",))
+    assert badge in out
+    assert "![](https://evil.example.com" not in out
+
+
+def test_code_is_blanked_to_the_same_shape():
+    """Newlines stay where they were and everything else in the code turns
+    into spaces, so the line structure the reference pattern anchors on
+    survives."""
+    text = "a `x` b\n```\n![](https://e.test/p)\n```\nc"
+    blanked = beacon._blank_code(text)
+    assert len(blanked) == len(text)
+    assert [i for i, c in enumerate(blanked) if c == "\n"] == [
+        i for i, c in enumerate(text) if c == "\n"
+    ]
+    assert blanked.replace("\n", "").replace(" ", "") == "abc"

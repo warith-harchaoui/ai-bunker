@@ -233,3 +233,12 @@ def test_log_lines_were_deliberately_left_alone():
     source = (ROOT / "ai_bunker" / "gateway.py").read_text(encoding="utf-8")
     assert "osh.warning" in source
     assert "[gateway]" in source
+
+
+def test_a_locale_built_by_hand_still_falls_back_to_the_default():
+    """`translator()` normalises an unknown locale before it gets here. A
+    `Translator` built directly is the path that relies on the fallback, and
+    it answers in the default language rather than with the bare key."""
+    from ai_bunker.i18n import Translator
+
+    assert Translator("kl").gettext("meter.estimated") == Translator().gettext("meter.estimated")

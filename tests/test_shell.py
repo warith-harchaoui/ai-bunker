@@ -183,3 +183,24 @@ def test_a_real_prefix_stack_is_peeled_to_the_end():
     """Thirty-two passes is far past anything a shell is handed, so the bound
     must never engage on a real command."""
     assert _reaches("sudo env nohup timeout 5 sh -c 'rm -rf /'", "rm -rf /")
+
+
+def test_an_escaped_quote_inside_double_quotes_keeps_the_string_open():
+    """`\"` inside double quotes is a literal quote, so the `;` after it is
+    still inside the string and separates nothing. A backslash that ends an
+    unterminated string has nothing to escape and must not read past the end."""
+    from ai_bunker.shell import _segments
+
+    assert _segments('echo "a\\"; rm x" ; ls') == ['echo "a\\"; rm x"', "ls"]
+    assert _segments('echo "abc\\') == ['echo "abc\\']
+
+
+def test_the_reductions_stop_at_their_bound_and_not_one_pass_later():
+    """Each pass peels one runner word. Past `MAX_REDUCTIONS` the words left
+    are returned as they are, which is what bounds the work on a hostile line."""
+    from ai_bunker.shell import MAX_REDUCTIONS, _as_the_shell_runs_it
+
+    assert _as_the_shell_runs_it("sudo " * MAX_REDUCTIONS + "rm -rf /") == "rm -rf /"
+    assert _as_the_shell_runs_it("sudo " * (MAX_REDUCTIONS + 3) + "rm -rf /") == (
+        "sudo " * 3 + "rm -rf /"
+    )

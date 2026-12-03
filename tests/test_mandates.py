@@ -365,3 +365,68 @@ def test_an_unreachable_key_set_refuses_rather_than_passing(monkeypatch, keys):
     verdict = verify(sign({"iss": "bank.test"}), trust=load_trust("https://down.test/jwks.json"))
     assert not verdict.verified
     assert verdict.problems
+
+
+# ---------------------------------------------------------------------------
+# The edges of the window and of the cache, on a clock that does not move.
+# ---------------------------------------------------------------------------
+
+NOW = 1_800_000_000.0
+
+
+def test_the_skew_allowance_ends_exactly_at_the_leeway(keys, monkeypatch):
+    from ai_bunker import mandates
+
+    sign, jwks, _ = keys
+    trust = load_trust(jwks)
+    monkeypatch.setattr(mandates.time, "time", lambda: NOW)
+    leeway = mandates.LEEWAY_SECONDS
+
+    assert verify(sign({"exp": NOW - leeway}), trust).verified
+    assert not verify(sign({"exp": NOW - leeway - 1}), trust).verified
+    assert verify(sign({"nbf": NOW + leeway}), trust).verified
+    assert not verify(sign({"nbf": NOW + leeway + 1}), trust).verified
+
+
+def test_a_lone_key_answers_a_mandate_that_names_none(keys):
+    """A deployment that trusts one key needs no `kid` to know which one;
+    a mandate naming a kid it does not hold is still refused."""
+    sign, jwks, _ = keys
+    trust = load_trust(jwks)
+    assert verify(sign({}, kid=""), trust).verified
+    assert not verify(sign({}, kid="k9"), trust).verified
+
+
+def test_a_cached_key_set_expires_after_its_time_to_live(monkeypatch):
+    from ai_bunker import mandates
+
+    fetched: list[str] = []
+
+    class _Response:
+        def read(self):
+            return b'{"keys": []}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+    def fake_urlopen(url, timeout=None):
+        fetched.append(url)
+        return _Response()
+
+    clock = {"now": NOW}
+    monkeypatch.setattr(mandates.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(mandates.time, "time", lambda: clock["now"])
+    mandates._JWKS_CACHE.clear()
+
+    url = "https://keys.bank.test/jwks.json"
+    mandates._fetch_jwks(url)
+    clock["now"] = NOW + mandates.JWKS_TTL_SECONDS - 1
+    mandates._fetch_jwks(url)
+    assert len(fetched) == 1, "still fresh one second before the limit"
+    clock["now"] = NOW + mandates.JWKS_TTL_SECONDS
+    mandates._fetch_jwks(url)
+    assert len(fetched) == 2, "stale at the limit"
+    mandates._JWKS_CACHE.clear()

@@ -224,3 +224,21 @@ def test_no_endpoint_means_no_exporter():
     )
     assert app.state.bunker.exporter() is None
     app.state.bunker.audit(RECORDS)  # must not raise
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "stopped"),
+    [
+        (["redacted"], False),
+        (["redacted", "refused"], True),
+        (["withheld"], True),
+        (["redacted", "withheld"], True),
+    ],
+)
+def test_a_span_is_marked_stopped_when_any_decision_stopped_something(outcomes, stopped):
+    """A refusal and a withheld tool both mark the span; a redaction alone
+    does not, because the request went through."""
+    records = [{**RECORDS[0], "outcome": o} for o in outcomes]
+    span = span_from_decisions(records)
+    assert span is not None
+    assert span.refused is stopped

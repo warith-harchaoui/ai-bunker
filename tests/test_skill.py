@@ -399,3 +399,33 @@ def test_the_import_round_trips_through_the_charter(tmp_path):
     index = build_index(charter)
     assert len(index) < on_disk, "an index that costs what the pages cost is concatenation"
     assert "ml" in index
+
+
+def test_every_limit_is_inclusive_and_pinned_on_both_sides():
+    """A limit stated as a number is a limit a reader checks against the
+    specification, so each one is pinned at the number and one past it."""
+    from ai_bunker.skill import MAX_COMPATIBILITY
+
+    def problems(**over) -> list[str]:
+        return validate(Skill(**{"name": "x", "description": "d" * 50, "body": "b", **over}))
+
+    assert problems(description="d" * MAX_DESCRIPTION) == []
+    assert problems(description="d" * (MAX_DESCRIPTION + 1))
+    assert problems(compatibility="c" * MAX_COMPATIBILITY) == []
+    assert problems(compatibility="c" * (MAX_COMPATIBILITY + 1))
+
+    def advice(**over) -> list[str]:
+        return warnings(Skill(**{"name": "x", "description": "d" * 50, "body": "b", **over}))
+
+    assert advice(body="\n" * (RECOMMENDED_BODY_LINES - 1)) == []
+    assert advice(body="\n" * RECOMMENDED_BODY_LINES)
+    assert advice(description="d" * 40) == []
+    assert advice(description="d" * 39)
+
+
+def test_a_body_exactly_at_the_limit_is_one_unnamed_slice():
+    """The limit is the largest body that stays whole; one character under
+    it, the same body splits at its headings."""
+    body = "intro\n## One\n" + "a\n" * 20 + "## Two\n" + "b\n" * 20
+    assert split_body(body, len(body)) == [("", body)]
+    assert [name for name, _ in split_body(body, len(body) - 1)] == ["", "One", "Two"]

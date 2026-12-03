@@ -13,6 +13,8 @@ Warith Harchaoui
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from ai_bunker.a2a import (
@@ -160,15 +162,19 @@ def test_a_clean_message_completes_with_an_artifact(rules):
 
 def test_a_refused_message_is_rejected_and_says_why(rules):
     """A BLOCKER that cannot be redacted away has to stop the message, not
-    quietly hand back less of it."""
-    blocker = next(
-        (r for r in rules if r.scope == "output" and r.severity == "BLOCKER" and not r.redact),
-        None,
-    )
-    if blocker is None:
-        pytest.skip("every output BLOCKER currently redacts rather than refusing")
-    out = screen_message(_message(blocker.should_match[0]), rules)
+    quietly hand back less of it. Every shipped output BLOCKER redacts, so the
+    case is built from a shipped rule promoted to one that refuses -- and the
+    same rule left at WARNING neutralises without refusing."""
+    warning = next(r for r in rules if r.id == "injection.override_instructions")
+    blocker = dataclasses.replace(warning, severity="BLOCKER", redact=False)
+    text = _message(warning.should_match[0])
+
+    out = screen_message(text, [blocker])
     assert out.refused and blocker.id in out.reason
+    assert out.text == ""
+
+    kept = screen_message(text, [warning])
+    assert not kept.refused and kept.text, "a WARNING never refuses"
 
 
 def test_the_context_id_is_carried_through(rules):

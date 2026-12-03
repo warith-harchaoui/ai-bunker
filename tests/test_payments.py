@@ -477,3 +477,35 @@ def test_stage_four_refuses_an_unauthorised_payment_and_forwards_an_authorised_o
         _call("create_payment", {"amount": 1}), rules, check_payments=False
     )
     assert off is None
+
+
+def test_the_depth_bound_is_five_levels_and_not_four():
+    """The bound is stated as a depth and pinned at both sides: a value under
+    four wrappers is the deepest one found, one wrapper more is not, for the
+    mandate and for the cart fields read beside it."""
+    from ai_bunker.payments import _find_mandate
+    from ai_bunker.ucp import AMOUNT_KEYS, _walk
+
+    def wrapped(inner: dict, levels: int) -> dict:
+        for _ in range(levels):
+            inner = {"nested": inner}
+        return inner
+
+    assert _find_mandate(wrapped({"payment_mandate": "m"}, 4)) == ("payment_mandate", "m")
+    assert _find_mandate(wrapped({"payment_mandate": "m"}, 5)) == ("", None)
+    assert _walk(wrapped({"amount": "42"}, 4), AMOUNT_KEYS) == "42"
+    assert _walk(wrapped({"amount": "42"}, 5), AMOUNT_KEYS) is None
+
+
+def test_a_mandate_is_valid_through_its_expiry_second(monkeypatch):
+    """`exp` names the last second a token is good for: expired means the
+    clock has passed it, not reached it."""
+    from ai_bunker.payments import _jws_problems
+
+    def token(exp: int) -> str:
+        part = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).rstrip(b"=")
+        return f"e30.{part.decode()}.c2ln"
+
+    monkeypatch.setattr(time, "time", lambda: 1_800_000_000.0)
+    assert _jws_problems(token(1_800_000_000)) == []
+    assert "expired" in _jws_problems(token(1_799_999_999))[0]

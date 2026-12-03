@@ -249,3 +249,14 @@ def test_doctor_still_passes_a_deployment_that_only_made_choices(tmp_path):
 
     # And the shipped example, which is what continuous integration runs.
     assert _doctor(ROOT / "config" / "gateway.example.yaml").returncode == 0
+
+
+def test_a_top_level_api_key_says_the_gateway_is_open(tmp_path):
+    """Every misplaced key says where it belongs. Only `api_key` adds what
+    the mistake costs, because only its absence leaves the gateway open."""
+    key = _written(tmp_path, BASE + "api_key: secret\n").config_strays
+    model = _written(tmp_path, BASE + "model: m\n").config_strays
+    assert "It belongs under `gateway:`" in key[0]
+    assert "running unauthenticated" in key[0]
+    assert "It belongs under `upstreams.<name>:`" in model[0]
+    assert "unauthenticated" not in model[0]
