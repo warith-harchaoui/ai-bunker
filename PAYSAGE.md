@@ -210,6 +210,21 @@ et aucun moyen d'utiliser le modèle sans elle.
   concurrence se dispute vraiment, ce sont les emplacements du moteur, et cela a
   désormais sa propre borne : `gateway.max_concurrent`, inactive sauf si un opérateur
   la règle.
+- **Prescription : *Freehand* tranche dans les deux sens pour la charte.** La charte
+  que sert ce projet est ce que *Freehand* (arXiv 2612.02442) appelle une stratégie
+  prescrite : lire par tranches d'environ quatre-vingts lignes, chercher avant de
+  lire, inspecter, décider, éditer, vérifier. Leur figure 5 teste exactement ce genre
+  de préréglage sur Terminal-Bench 4. Sur trois modèles de gamme inférieure (GPT-6
+  Sol, Claude Sonnet 5.5, DeepSeek V4.1 Flash), le harness de l'éditeur, préréglages
+  compris, bat un harness qui n'en a aucun de 5,1 à 6,7 points ; sur trois modèles
+  frontière, il perd de 2,5 à 7,6. Leurs mots pour les deux côtés sont *béquille* et
+  *cage*. Un modèle servi sur une machine que son exploitant possède se tient du côté
+  béquille, le cas pour lequel ce projet a été construit. Un modèle frontière joint
+  par un upstream marqué `remote: true` se tient de l'autre, et il reçoit pourtant la
+  charte entière à chaque requête, puisque rien ici ne coupe les règles de travail
+  par upstream. Deux limites de la preuve, dites pour qu'on ne l'étire pas. Leurs
+  modèles de gamme inférieure sont bien plus gros qu'un modèle local typique, et le
+  renversement est mesuré sur un seul banc d'essai.
 - **Gouvernance : `agentgateway`.** C'est un projet de la Linux Foundation, avec un
   foyer institutionnel pour la couche passerelle. Ceci est le dépôt d'un seul auteur.
   Pour quiconque doit répondre à un achat qui demande à qui appartient la chose,
@@ -266,6 +281,14 @@ Rien de tout cela n'a été inventé ici, et le dire ne coûte rien.
   liste de contrôle, pas la connaissance : le papier dit que les charges invisibles
   contournent la *relecture humaine* et ne prétend nulle part qu'elles contournent la
   reconnaissance de motifs — c'est cette partie-là que les sondes ont trouvée.
+- ***Freehand* : un compteur à la place des règles.** Après chaque tour, leur harness
+  donne le tour, le contexte, les tokens et le temps, et ne dit rien de ce qu'il faut
+  en faire. Remplacer la gestion de contexte du modèle, guidée par cette ligne, par un
+  seuil de compaction fixe a gardé la précision et coûté 7 à 19 % de plus. Repris sous
+  le nom `budget.meter`, et une passerelle en est un lieu naturel, puisqu'elle tient le
+  tokenizer. Leurs deux autres leviers appartiennent au client plutôt qu'à une
+  passerelle : l'historique comme fichier que le modèle édite, et un shell dont le
+  modèle fixe le délai.
 
 ## Fiche par outil
 

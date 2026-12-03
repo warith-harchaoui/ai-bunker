@@ -225,6 +225,7 @@ NAMES = {
     "Agent2Agent",
     "AI",
     "Blackwell",
+    "DeepSeek",  # a company and model family; the capitals are its spelling
     "DGX",
     "EXAMPLES",
     "EXEMPLES",
@@ -233,6 +234,7 @@ NAMES = {
     "YARA",  # a rule-format name, recursive and never expanded by its own project
     "gRPC",  # Google's remote procedure call framework; the g is not an initial
     "GB10",
+    "GPT",  # a model family named as its vendor names it, cited from a paper
     "GitHub",
     "Grace",
     "HTML5",

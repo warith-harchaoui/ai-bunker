@@ -191,6 +191,20 @@ believes.
   separate slots with separate windows and there is no shared figure to draw down.
   What concurrency does contend for is engine slots, and that now has a bound of its
   own: `gateway.max_concurrent`, off unless an operator sets it.
+- **Prescription: *Freehand* cuts both ways for the charter.** The charter this
+  project serves is what *Freehand* (arXiv 2612.02442) calls a prescribed strategy:
+  read in slices of about eighty lines, discover before reading, inspect, decide,
+  edit, verify. Their figure 5 tests exactly that kind of preset on Terminal-Bench 4.
+  On three lower-tier models (GPT-6 Sol, Claude Sonnet 5.5, DeepSeek V4.1 Flash) the
+  first-party harness, presets included, beats a harness with none by 5.1 to 6.7
+  points; on three frontier models it loses by 2.5 to 7.6. Their word for the two
+  sides is *crutch* and *cage*. A model served on a machine its operator owns sits on
+  the crutch side, which is the case this project was built for. A frontier model
+  reached through an upstream marked `remote: true` sits on the other, and it still
+  receives the whole charter on every request, since nothing here turns the
+  operating rules off per upstream. Two limits on the evidence, stated so it is not
+  stretched. Their lower-tier models are far larger than a typical local one, and
+  the reversal is measured on one benchmark.
 - **Governance: `agentgateway`.** It is a Linux Foundation project with an
   institutional home for the gateway layer. This is one author's repository. For
   anyone whose procurement asks who owns the thing, that is the answer and it is not
@@ -242,6 +256,14 @@ None of this was invented here, and saying so costs nothing.
   and two walked past a `BLOCKER`. The value was the checklist, not the knowledge: the
   paper says invisible payloads bypass *human review* and never claims they bypass
   pattern matching, which is the part the probes found.
+- ***Freehand*: a meter instead of rules.** After every turn their harness reports
+  the turn, the context, the tokens and the time, and says nothing about what to do
+  with them. Replacing the model's own context management, guided by that line, with
+  a fixed compaction threshold kept the accuracy and cost 7 to 19 % more. Taken as
+  `budget.meter`, and a gateway is a natural place for it, being the party that holds
+  the tokenizer. Their other two levers belong to the client rather than to a
+  gateway: the history as a file the model edits, and a shell whose timeout the
+  model sets.
 
 ## Per-tool write-up
 
