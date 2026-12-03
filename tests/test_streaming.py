@@ -562,3 +562,41 @@ def test_a_complete_call_is_not_called_incomplete(rules):
             '"finish_reason":null}]}'
         )
         assert not assembler.incomplete, f"{arguments!r} is a complete call"
+
+
+def _arguments(text: str) -> str:
+    return frame(
+        {
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {"tool_calls": [{"index": 0, "function": {"arguments": text}}]},
+                    "finish_reason": None,
+                }
+            ]
+        }
+    )
+
+
+def test_a_call_exactly_at_the_bound_is_held_whole_and_one_more_character_is_not():
+    """`> MAX_ASSEMBLED_CHARS`, at the equals.
+
+    Round 42 tightened it to `>=` and the suite stayed green: the tests above
+    sit at a few dozen characters or at two million, never on the line. The
+    bound says how much the gateway will hold, so a call of exactly that size
+    is held. Two fragments rather than one, because the comparison is on the
+    resulting length and a single fragment would not show the sum.
+    """
+    half = streaming.MAX_ASSEMBLED_CHARS // 2
+    rest = streaming.MAX_ASSEMBLED_CHARS - half
+
+    exact = streaming.Assembler()
+    for line in (opening(), _arguments("A" * half), _arguments("A" * rest)):
+        exact.feed(line)
+    assert not exact.overflowed, "a call of exactly the bound is within it"
+    assert len(exact.tool_calls()[0]["function"]["arguments"]) == streaming.MAX_ASSEMBLED_CHARS
+
+    over = streaming.Assembler()
+    for line in (opening(), _arguments("A" * half), _arguments("A" * (rest + 1))):
+        over.feed(line)
+    assert over.overflowed

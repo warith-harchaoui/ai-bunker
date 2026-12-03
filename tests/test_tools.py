@@ -527,3 +527,86 @@ def test_caching_the_key_did_not_change_what_collides(left, right, expected):
     from ai_bunker.tools import Tool, collisions
 
     assert bool(collisions([Tool(name=left), Tool(name=right)])) is expected
+
+
+# ---------------------------------------------------------------------------
+# The boundaries, each pinned at the value itself. Round 42's comparison sweep
+# found every one of these free to move by one: the fixtures above sit on
+# either side of each line, never on it.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "left,right,expected",
+    [
+        ("abcde", "abcdx", True),  # five characters: judged, and one apart in five
+        ("abcd", "abcx", False),  # four: too short to judge, though 1/4 is within the ratio
+        ("abcdefgh", "abcdefxy", True),  # two edits in eight: exactly the ratio
+        ("abcdefg", "abcdexy", False),  # two edits in seven: just past it
+    ],
+)
+def test_the_name_length_and_the_ratio_are_both_inclusive(left, right, expected):
+    """`< MIN_NAME_LENGTH` and `<= COLLISION_RATIO`, at the equals.
+
+    A name of exactly the minimum length is long enough to judge, and a pair
+    exactly at the ratio is confusable: both constants name the first value
+    that counts, and each was free to exclude it.
+    """
+    from ai_bunker.tools import COLLISION_RATIO, MIN_NAME_LENGTH
+
+    assert MIN_NAME_LENGTH == 5 and COLLISION_RATIO == 0.25, "the cases above assume these"
+    assert bool(collisions([Tool(name=left), Tool(name=right)])) is expected
+
+
+def test_exactly_the_compared_maximum_is_compared_without_a_warning(caplog):
+    """`len(tools) > MAX_TOOLS_COMPARED`, at the equals.
+
+    With `>=`, a list of exactly the maximum is sliced to itself, so no verdict
+    moves; what moves is a warning telling the operator that tools were left
+    out when none were. Four-character names keep the pair loop cheap: they
+    are too short to measure, and identical keys are still compared.
+    """
+    from ai_bunker.tools import MAX_TOOLS_COMPARED
+
+    def warned(count: int) -> bool:
+        caplog.clear()
+        with caplog.at_level("WARNING"):
+            collisions([Tool(name=f"t{i:03d}") for i in range(count)])
+        return "tools declared" in caplog.text
+
+    assert not warned(MAX_TOOLS_COMPARED), "nothing was left out, so nothing is said"
+    assert warned(MAX_TOOLS_COMPARED + 1)
+
+
+#: Four colliding pairs, none of which collides with another pair.
+PAIRS = [
+    ("alpha_one", "alpha_ones"),
+    ("bravo_two", "bravo_twos"),
+    ("delta_six", "delta_sixs"),
+    ("gamma_ten", "gamma_tens"),
+]
+
+
+def test_three_collisions_are_listed_whole_and_a_fourth_is_counted():
+    """`len(result.collisions) > 3`, at the equals.
+
+    Three pairs are listed in full. With `>=` the sentence grew an "and 0 more
+    pair(s)", which reads as a truncation that did not happen.
+    """
+    from ai_bunker.tools import Inspected
+
+    def described(pairs) -> str:
+        tools = [Tool(name=n) for pair in pairs for n in pair]
+        return as_rules(Inspected(tools=tools, collisions=collisions(tools)))[0].description
+
+    assert "more pair" not in described(PAIRS[:3])
+    assert "and 1 more pair(s)" in described(PAIRS)
+
+
+def test_three_changes_are_listed_whole_and_a_fourth_is_counted():
+    """`len(changes) > 3`, at the equals, for the same reason."""
+    from ai_bunker.tools import Change, changed_rule
+
+    changes = [Change(name=f"tool_{i}", was="a", now="b", approved=False) for i in range(4)]
+    assert "more" not in changed_rule(changes[:3]).description
+    assert "and 1 more" in changed_rule(changes).description
