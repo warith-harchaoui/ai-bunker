@@ -409,7 +409,12 @@ def test_a_client_that_declares_no_output_is_not_given_an_invented_one():
     assert silent.budget.max_output == 4096, "the documented default, unchanged"
     assert newer.budget.max_output == 128, "the current spelling is read too"
 
-    # Nonsense is not a declaration either.
-    for junk in (0, -1, "lots", None):
-        got = apply_inbound({**body, "max_tokens": junk}, **_kwargs())
-        assert got.budget is not None and got.budget.max_output == 4096, junk
+    # Nonsense is not a declaration either -- under both spellings. Under
+    # `max_tokens` alone the zero never reached the `> 0` it was meant to
+    # test: `0 or ...` falls through to the other field, so only
+    # `max_completion_tokens: 0` arrives at the comparison as a zero. With the
+    # one spelling, `>= 0` passed this loop and reserved nothing for a reply.
+    for field in ("max_tokens", "max_completion_tokens"):
+        for junk in (0, -1, "lots", None):
+            got = apply_inbound({**body, field: junk}, **_kwargs())
+            assert got.budget is not None and got.budget.max_output == 4096, (field, junk)

@@ -141,3 +141,54 @@ def test_the_client_keeps_its_own_system_message(engine):
         },
     )
     assert any("You are Bob." in (m.get("content") or "") for m in prepared)
+
+
+def test_a_replayed_request_carries_the_charter_once_and_only_from_system(engine):
+    """Idempotence, and what it is allowed to read.
+
+    The docstring of `inject_charter` promises that a request replayed through
+    the gateway does not accumulate copies. Nothing replayed one, so the
+    comparison that decides "already present" could read any role at all --
+    flipping it to the non-system messages left the suite green. Read that way,
+    a user message quoting the charter would stop it being injected, and the
+    standards would reach the model with a user's authority instead of the
+    deployment's.
+    """
+    charter, _, _ = engine
+    once = _prepared(engine, SHAPES["plain"])
+    twice = _prepared(engine, {"model": "m", "messages": once})
+    assert twice == once, "a replay added or moved a block"
+
+    rules_text = charter.operating_rules
+    quoted = _prepared(
+        engine,
+        {"model": "m", "messages": [{"role": "user", "content": f"Is this right?\n{rules_text}"}]},
+    )
+    assert quoted[0] == {"role": "system", "content": rules_text}, (
+        "the charter was skipped because a user message quoted it"
+    )
+
+
+def test_a_charter_of_rules_alone_is_one_block_and_no_index():
+    """Operating rules and no pages: one block, so there is no index to count.
+
+    Every other test loads the shipped charter, which has both, so the branch
+    that reads the second block only when there is one was never taken.
+    Loosened to `>= 1` it raised `IndexError` on exactly this deployment -- a
+    team that has written its rules and not yet its pages.
+    """
+    from pathlib import Path
+
+    from ai_bunker.charter import Charter
+
+    applied = apply_inbound(
+        SHAPES["plain"],
+        charter=Charter(root=Path("."), operating_rules="Be terse."),
+        rules=load_rules("charter/rules"),
+        counter=Counter(allow_ratio=True),
+        served_context=SERVED,
+    )
+    assert applied.request["messages"][0] == {"role": "system", "content": "Be terse."}
+    assert applied.budget is not None
+    owners = [item.name for item in applied.budget.items]
+    assert not any("index" in name.lower() for name in owners), owners
