@@ -20,6 +20,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Software Development :: Quality Assurance",
 ]
 
@@ -162,7 +163,7 @@ addopts = "-q -p no:deepeval -p no:langsmith_plugin -p no:hydra_pytest -p no:fak
 
 # One marker, for tests whose answer cannot depend on the interpreter: the
 # linters that read committed files, the figure audit, the film spec, the
-# handoff gate, the published-figure check. The suite runs on 3.10 and 3.14,
+# handoff gate, the published-figure check. The suite runs on 3.10 and 3.15,
 # so without this they are paid for twice -- which is the argument `ci.yml`
 # already makes, in prose, for keeping lint, format, rules and the page audits
 # in a `gate` job that runs once. This is the same argument applied to the
@@ -201,7 +202,7 @@ addopts = "-q -p no:deepeval -p no:langsmith_plugin -p no:hydra_pytest -p no:fak
 # stopped paying for that as well.
 #
 # What it gives up, stated rather than implied: a defect that appears when one
-# of those gates runs under 3.10 and not under 3.14 would now reach a release.
+# of those gates runs under 3.10 and not under 3.15 would now reach a release.
 # None of them has version-conditional code, and `scripts/` is not shipped in
 # the wheel at all -- but the window is real and this is where it is written
 # down.
